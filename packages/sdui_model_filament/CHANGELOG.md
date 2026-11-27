@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Resolves `sdui_engine` from the moved package registry (`http://package.nemobd.com:28400`). No code change.
+
 ## 0.3.0
 
 - Requires sdui_engine ^0.29.0 (Model3dSource.frameRate and the optional

@@ -68,10 +68,10 @@ depend on it, it depends on the engine, and it is published on its own.
   ```yaml
   dependencies:
     sdui_engine:
-      hosted: http://100.115.77.18:28400/api/packages/david/pub
+      hosted: http://package.nemobd.com:28400/api/packages/david/pub
       version: 0.27.0
     sdui_model_filament:
-      hosted: http://100.115.77.18:28400/api/packages/david/pub
+      hosted: http://package.nemobd.com:28400/api/packages/david/pub
       version: 0.1.0
   ```
 

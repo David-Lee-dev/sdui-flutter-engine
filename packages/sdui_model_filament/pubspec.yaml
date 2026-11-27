@@ -1,8 +1,8 @@
 name: sdui_model_filament
 description: "Filament renderer for the sdui_engine `model_3d` widget, backed by thermion_flutter."
-version: 0.3.0
+version: 0.3.1
 repository: https://github.com/David-Lee-dev/sdui-flutter-engine
-publish_to: http://100.115.77.18:28400/api/packages/david/pub
+publish_to: http://package.nemobd.com:28400/api/packages/david/pub
 
 environment:
   sdk: ^3.12.0
@@ -16,7 +16,7 @@ dependencies:
   path_provider: ^2.1.5
   thermion_flutter: ^0.6.1
   sdui_engine:
-    hosted: http://100.115.77.18:28400/api/packages/david/pub
+    hosted: http://package.nemobd.com:28400/api/packages/david/pub
     version: ^0.29.0
 
 dev_dependencies:
