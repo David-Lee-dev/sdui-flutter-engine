@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- Accepts sdui_engine 0.30.x (`>=0.29.0 <0.31.0`) so apps can use `animated_text` together with `model_3d`. No code change.
+
 ## 0.3.1
 
 - Resolves `sdui_engine` from the moved package registry (`http://package.nemobd.com:28400`). No code change.
