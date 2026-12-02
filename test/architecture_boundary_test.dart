@@ -204,6 +204,33 @@ void main() {
       );
     });
 
+    test('widgets never import the interpreter', () {
+      // Widget implementations receive resolved props and children; the
+      // interpreter (node building, environments, expression evaluation)
+      // stays above them, so a widget cannot special-case the generic build
+      // path or reach into another node's environment.
+      final graph = buildGraph();
+      final violations = <String>[];
+      graph.forEach((path, imports) {
+        if (!path.startsWith('lib/src/runtime/widget/')) return;
+        for (final target in imports) {
+          if (target.startsWith('lib/src/runtime/interpreter/')) {
+            violations.add('$path -> $target');
+          }
+        }
+      });
+      expect(
+        graph.keys.where((p) => p.startsWith('lib/src/runtime/widget/')),
+        isNotEmpty,
+        reason: 'scan found no widget files',
+      );
+      expect(
+        violations,
+        isEmpty,
+        reason: 'widget -> interpreter imports:\n${violations.join('\n')}',
+      );
+    });
+
     test('layer edges only point in the allowed direction', () {
       final graph = buildGraph();
 

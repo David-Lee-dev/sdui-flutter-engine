@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../../util/props_resolver.dart';
+import '../../util/text_content.dart';
 
 /// `rich_text` — Builds [RichText] from a list of inline-span descriptions.
 ///
@@ -29,19 +30,8 @@ final class RichTextWidget {
     Map<String, Object?> props,
     List<Widget> children,
   ) {
-    final spansRaw = props['spans'];
-    final spans = spansRaw is List
-        ? <InlineSpan>[
-            for (final span in spansRaw)
-              if (span is Map)
-                TextSpan(
-                  text: (span['value'] ?? '').toString(),
-                  style: PropsResolver.textStyle(context, span['style']),
-                ),
-          ]
-        : const <InlineSpan>[];
     return Text.rich(
-      TextSpan(children: spans),
+      TextSpan(children: TextContent.spans(context, props['spans'])),
       textAlign: PropsResolver.textAlign(props['text_align']),
       maxLines: PropsResolver.integer(props['max_lines']),
       overflow: PropsResolver.textOverflow(props['overflow']),

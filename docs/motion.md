@@ -20,6 +20,8 @@ _motion:
 
 `_motion` accepts a non-empty name, a map with non-empty `type`, or a list of names/maps. Parameters are recursively expression-bindable. Composite user parameters are merged over every atom's preset defaults.
 
+`_motion` always wraps the whole node from outside. To move text glyph by glyph, word by word or line by line (rise, typewriter with Hangul jamo, scramble, wave, highlight, ...), use the [`animated_text`](widgets/custom/animated_text.md) widget: its `effect` takes the same scheduling parameters.
+
 ## Failure never stops the template
 
 A motion only ever decorates its widget, so since 0.7.0 nothing about it can fail the template or the app — in debug and release alike. The one exception is a typo:

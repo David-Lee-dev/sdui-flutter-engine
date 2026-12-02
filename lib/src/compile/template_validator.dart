@@ -94,6 +94,7 @@ final class TemplateValidator {
         // user interaction can throw outside node isolation.
         if (schema.kind == WidgetKind.bound) _checkBind(node, writable);
         if (node.type == 'shape') _checkShape(node);
+        if (node.type == 'animated_text') _checkTextEffect(node);
         if (node.type == 'layout_builder' && _intrinsicDepth > 0) {
           throw InvalidTemplateException(
             node.path,
@@ -552,6 +553,32 @@ final class TemplateValidator {
       BuiltinLanguage.shapeBackdropKeys,
       'backdrop',
     );
+  }
+
+  /// Rejects a literal `animated_text` `effect` without a `type` or with a
+  /// literal type outside [BuiltinLanguage.textEffects].
+  ///
+  /// A bound `effect` or `type` is not checked here; an unknown bound type
+  /// shows the text without an effect at runtime.
+  void _checkTextEffect(PlainDirective node) {
+    final effect = node.props['effect'];
+    if (effect is! Map) return;
+    if (!effect.containsKey('type')) {
+      throw InvalidTemplateException(
+        node.path,
+        '"effect" needs a "type" '
+        '(supported: ${BuiltinLanguage.textEffects.join(", ")}).',
+      );
+    }
+    final type = effect['type'];
+    if (type is Expression || type is Interpolation) return;
+    if (!BuiltinLanguage.textEffects.contains(type)) {
+      throw InvalidTemplateException(
+        node.path,
+        'unknown animated_text effect "$type" '
+        '(supported: ${BuiltinLanguage.textEffects.join(", ")}; typo?).',
+      );
+    }
   }
 
   /// Rejects `_motion` names absent from the catalog (when it enumerates them).

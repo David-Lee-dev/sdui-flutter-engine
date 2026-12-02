@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.30.0
+
+- New `animated_text` widget: `text` / `rich_text` content with a per-unit
+  effect — `rise`, `fade`, `blur`, `pop`, `typewriter` (grapheme or IME-style
+  Hangul jamo), `scramble`, `split_flap`, `wave`, `highlight`, `mask` — by
+  grapheme, word or line, with the `_motion` schedule keys (`delay`, `curve`,
+  `trigger`, `on`, `start`, `repeat`, ...). Layout is the plain text's; only
+  painting differs, and every effect ends on the plain text (`highlight`
+  keeps its band). Reduced motion, right-to-left content, ellipsis, over 200
+  graphemes or 10 s, and any measuring failure draw the plain text.
+  Enforced capability `animated_text_v1`; an unknown literal `effect.type`
+  is a validation error. `text`, `rich_text` and `_motion` are unchanged.
+
 ## 0.29.0
 
 - Model-hit actions through optional `Model3dTapController`;

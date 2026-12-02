@@ -48,6 +48,11 @@ abstract final class BuiltinLanguage {
       produces: LayoutProtocol.box,
       childProtocol: LayoutProtocol.box,
     ),
+    'animated_text': WidgetSchema(
+      kind: WidgetKind.eager,
+      produces: LayoutProtocol.box,
+      childProtocol: LayoutProtocol.box,
+    ),
     'anchored_overlay': WidgetSchema(
       kind: WidgetKind.action,
       produces: LayoutProtocol.box,
@@ -730,6 +735,20 @@ abstract final class BuiltinLanguage {
 
   /// Literal values a `shape` item's `op` may take.
   static const Set<String> shapeOps = {'union', 'subtract', 'intersect'};
+
+  /// Literal values an `animated_text` `effect.type` may take.
+  static const Set<String> textEffects = {
+    'rise',
+    'fade',
+    'blur',
+    'pop',
+    'typewriter',
+    'scramble',
+    'split_flap',
+    'wave',
+    'highlight',
+    'mask',
+  };
 
   /// Keys a literal `shape` `shadow` map may carry.
   static const Set<String> shapeShadowKeys = {'color', 'blur', 'offset'};

@@ -5,6 +5,7 @@ import 'package:sdui_engine/src/runtime/motion/composite/presets.dart';
 import 'package:sdui_engine/src/runtime/motion/motion_factory.dart';
 import 'package:sdui_engine/src/runtime/transition/transition_factory.dart';
 import 'package:sdui_engine/src/runtime/util/function_registry.dart';
+import 'package:sdui_engine/src/runtime/widget/catalog/custom/animated_text/animated_text_effects.dart';
 import 'package:sdui_engine/src/runtime/widget/factory.dart';
 
 /// The drift guard between the compile-side language declaration and the
@@ -45,6 +46,10 @@ void main() {
         ...MotionFactory.types(),
         ...MotionPresets.names(),
       }, BuiltinLanguage.motions);
+    });
+
+    test('animated_text effect names match the runtime effects', () {
+      expect(TextEffects.all.keys.toSet(), BuiltinLanguage.textEffects);
     });
 
     test('page transition names match builtins', () {

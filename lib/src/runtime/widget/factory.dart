@@ -9,6 +9,7 @@ import 'catalog/primitive/absorb_pointer_widget.dart';
 import 'catalog/primitive/align_widget.dart';
 import 'catalog/custom/anchor_scope_widget.dart';
 import 'catalog/custom/anchored_overlay_widget.dart';
+import 'catalog/custom/animated_text/animated_text_widget.dart';
 import 'catalog/custom/anchor_widget.dart';
 import 'catalog/custom/shared_element_widget.dart';
 import 'catalog/custom/transition_source_widget.dart';
@@ -137,6 +138,7 @@ final class WidgetFactory {
     'anchored': EagerSpec(AnchoredWidget.build),
     'text': EagerSpec(TextWidget.build),
     'rich_text': EagerSpec(RichTextWidget.build),
+    'animated_text': EagerSpec(AnimatedTextWidget.build),
     'container': EagerSpec(ContainerWidget.build),
     'column': EagerSpec(
       ColumnWidget.build,

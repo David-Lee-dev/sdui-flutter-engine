@@ -12,7 +12,7 @@
 |---|---|---|
 | [01-wait-command.md](01-wait-command.md) | B2 `wait` 명령 | 승인 2026-11-09, 구현 전 |
 | [02-progress-stroke-cap.md](02-progress-stroke-cap.md) | B3 진행 링 `stroke_cap` | 승인 2026-11-09, 구현 전 |
-| 03 텍스트 등장·퇴장 프리셋 | A1 | 예정 |
+| [03-animated-text.md](03-animated-text.md) | A1 — `animated_text` 위젯([ADR-0012](decisions/0012-animated-text-widget.md)가 D1 대체) | 구조 승인·구현 2026-12-02(0.30.0, 미발행) |
 | 04 숫자 프리셋(`text_count`, `text_roll`) | A2 | 예정 |
 | 05 SVG 선 그리기 | B1 | 예정 |
 

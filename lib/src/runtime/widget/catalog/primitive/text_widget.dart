@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../../util/props_resolver.dart';
+import '../../util/text_content.dart';
 
 /// `text` — Builds Flutter's [Text], stringifying non-null dynamic values leniently.
 ///
@@ -28,9 +29,8 @@ final class TextWidget {
     Map<String, Object?> props,
     List<Widget> children,
   ) {
-    final value = props['value'];
     return Text(
-      value == null ? '' : value.toString(),
+      TextContent.plain(props['value']),
       style: PropsResolver.textStyle(context, props['style']),
       textAlign: PropsResolver.textAlign(props['text_align']),
       maxLines: PropsResolver.integer(props['max_lines']),

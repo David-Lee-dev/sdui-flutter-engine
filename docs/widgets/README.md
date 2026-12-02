@@ -150,6 +150,7 @@ Engine-specific widgets; includes the explicitly unregistered internal helper fo
 | `shared_element` | Flies one box child as a snapshot between matching route tags. | box | No | [Open](custom/shared_element.md) |
 | `anchor` | Registers an `anchor` node's first child under its non-empty `id`. | box | No | [Open](custom/anchor.md) |
 | `anchor_scope` | Owns the stacking context `anchor`s inside it fly within. | box | No | [Open](custom/anchor_scope.md) |
+| `animated_text` | Draws `text` / `rich_text` content with a per-unit effect (grapheme, word, line or Hangul jamo). | box | No | [Open](custom/animated_text.md) |
 | `anchored_overlay` | Dims the app in the nearest Overlay and lays its children over the dim. | box | No | [Open](custom/anchored_overlay.md) |
 | `anchored` | Places its child against the anchor of the `anchored_overlay` it is in. | box | No | [Open](custom/anchored.md) |
 | `auto_scroll` | A seamless, infinitely repeating scrolling marquee. | box | Yes | [Open](custom/auto_scroll.md) |

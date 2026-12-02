@@ -134,6 +134,8 @@ final class TemplateCompiler {
     'model_3d_outfit_v1',
     'model_3d_motion_v1',
     'model_3d_tap_v1',
+    // 0.30.0: the `animated_text` widget.
+    'animated_text_v1',
   };
 
   /// Builds the directive tree for a template root.
@@ -192,7 +194,8 @@ final class TemplateCompiler {
   /// first node with `_skeleton: merge` when `skeleton_merge_v1` is not, and
   /// at the first `anchored_overlay` or `anchored` node, or `_motion` with
   /// `exit_delay`, when `anchored_overlay_v1` is not, and at the first scope
-  /// with an `exit_back` hook when `lifecycle_exit_back_v1` is not.
+  /// with an `exit_back` hook when `lifecycle_exit_back_v1` is not, and at
+  /// the first `animated_text` node when `animated_text_v1` is not.
   static Directive _gateFeatures(Directive root, List<Object?> requires) {
     if (!requires.contains('wait_v1')) {
       final path = _firstPath(
@@ -263,6 +266,18 @@ final class TemplateCompiler {
           path,
           '"_lifecycle" "exit_back" needs "lifecycle_exit_back_v1" in '
           '"_requires".',
+        );
+      }
+    }
+    if (!requires.contains('animated_text_v1')) {
+      final path = _firstPath(
+        root,
+        (d) => d is PlainDirective && d.type == 'animated_text' ? d.path : null,
+      );
+      if (path != null) {
+        throw InvalidTemplateException(
+          path,
+          '"animated_text" needs "animated_text_v1" in "_requires".',
         );
       }
     }
