@@ -13,6 +13,14 @@ contract change. Spec: `_docs/spec/layer-lightening.md`.
   subclasses of Flutter's `Opacity` / `FadeTransition` / `AnimatedOpacity`,
   so a test that finds them with `find.byType(Opacity)` (exact type) must
   use `find.byWidgetPredicate((w) => w is Opacity)`.
+- `shape` (stage 3, fewer GPU render passes, same pixels): a transparent
+  solid `fill` is not drawn; `fill` and `rim` gradients (linear, radial,
+  sweep, any tile mode, up to 8 colours) are computed in the SDF shader
+  instead of an offscreen `srcIn` layer — more colours, or a gradient the
+  shader cannot match, keep the layer; a blurred `shadow` whose inputs held
+  still for a frame is drawn from a cached image of the same blur at device
+  pixel ratio, and live while they change. The shape keeps its own repaint
+  boundary.
 - `blur`, `tint` and `saturate` motions add no filter layer at their no-op
   values. Fix: a finished `blur` no longer remounts its child.
 - Fix: a `shared_element` no longer remounts its child when video sharing

@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +43,32 @@ const _ball = {
 };
 
 bool _isSaveLayer(Symbol method, List<dynamic> args) => method == #saveLayer;
+
+/// One paint of the shape's own render object, recorded.
+List<Invocation> _record(WidgetTester tester) {
+  final canvas = TestRecordingCanvas();
+  _shapeBox(tester).paint(TestRecordingPaintingContext(canvas), Offset.zero);
+  return [for (final call in canvas.invocations) call.invocation];
+}
+
+bool _isBlurLayer(Invocation call) =>
+    call.memberName == #saveLayer &&
+    (call.positionalArguments[1] as Paint).imageFilter != null;
+
+ui.Image? _cachedImage(List<Invocation> calls) {
+  for (final call in calls) {
+    if (call.memberName == #drawImageRect) {
+      return call.positionalArguments[0] as ui.Image;
+    }
+  }
+  return null;
+}
+
+const _shadow = {
+  'color': '#80000000',
+  'blur': 6,
+  'offset': [0, 4],
+};
 
 RenderBox _shapeBox(WidgetTester tester) => tester.renderObject<RenderBox>(
   find.descendant(
@@ -462,7 +490,7 @@ void main() {
       );
     });
 
-    testWidgets('gradient fill은 셰이더 coverage 위에 srcIn으로 칠한다', (tester) async {
+    testWidgets('gradient fill은 셰이더 안에서 layer 없이 한 번에 칠한다', (tester) async {
       await tester.runAsync(ShaderRegistry.warmUp);
       await tester.pumpWidget(
         _host({
@@ -472,22 +500,21 @@ void main() {
           },
         }),
       );
+      expect(find.byKey(_key), paintsExactlyCountTimes(#saveLayer, 0));
+      expect(find.byKey(_key), paintsExactlyCountTimes(#drawRect, 1));
       expect(
         find.byKey(_key),
-        paints
-          ..something(_isSaveLayer)
-          ..rect(rect: const Rect.fromLTWH(0, 0, 200, 100))
-          ..something(
-            (method, args) =>
-                method == #drawRect &&
-                (args[1] as Paint).blendMode == BlendMode.srcIn &&
-                (args[1] as Paint).shader != null,
-          )
-          ..restore(),
+        paints..something(
+          (method, args) =>
+              method == #drawRect &&
+              (args[0] as Rect) == const Rect.fromLTWH(0, 0, 200, 100) &&
+              (args[1] as Paint).blendMode == BlendMode.srcOver &&
+              (args[1] as Paint).shader is ui.FragmentShader,
+        ),
       );
     });
 
-    testWidgets('투명 fill + gradient rim: rim만 따로 coverage를 칠한다', (
+    testWidgets('투명 fill + gradient rim: rim만 layer 없이 한 번 칠한다', (
       tester,
     ) async {
       await tester.runAsync(ShaderRegistry.warmUp);
@@ -503,24 +530,11 @@ void main() {
           },
         }),
       );
-      expect(
-        find.byKey(_key),
-        paints
-          ..rect()
-          ..something(_isSaveLayer)
-          ..rect()
-          ..something(
-            (method, args) =>
-                method == #drawRect &&
-                (args[1] as Paint).blendMode == BlendMode.srcIn,
-          )
-          ..restore(),
-      );
+      expect(find.byKey(_key), paintsExactlyCountTimes(#saveLayer, 0));
+      expect(find.byKey(_key), paintsExactlyCountTimes(#drawRect, 1));
     });
 
-    testWidgets('gradient fill + 불투명 rim: fill만 layer로 칠하고 rim은 바로 칠한다', (
-      tester,
-    ) async {
+    testWidgets('gradient fill + 불투명 rim: 둘 다 layer 없이 칠한다', (tester) async {
       await tester.runAsync(ShaderRegistry.warmUp);
       await tester.pumpWidget(
         _host({
@@ -531,16 +545,105 @@ void main() {
           'rim': {'color': '#FFFFFFFF', 'width': 2},
         }),
       );
-      expect(
-        find.byKey(_key),
-        paints
-          ..something(_isSaveLayer)
-          ..rect()
-          ..rect()
-          ..restore()
-          ..rect(),
-      );
+      expect(find.byKey(_key), paintsExactlyCountTimes(#saveLayer, 0));
+      expect(find.byKey(_key), paintsExactlyCountTimes(#drawRect, 2));
     });
+
+    for (final (name, gradient) in <(String, Map<String, Object?>)>[
+      (
+        'linear',
+        {
+          'colors': ['#80FF0000', '#400000FF', '#FF00FF00'],
+          'stops': [0, 0.5, 0.5],
+          'tile_mode': 'mirror',
+        },
+      ),
+      (
+        'radial',
+        {
+          'type': 'radial',
+          'colors': ['#FFFF0000', '#000000FF'],
+          'tile_mode': 'repeated',
+        },
+      ),
+      (
+        'sweep',
+        {
+          'type': 'sweep',
+          'colors': [for (var i = 0; i < 8; i++) '#FF00${i}0${i}0'],
+          'tile_mode': 'decal',
+          'start_angle': 0.5,
+          'end_angle': 2,
+        },
+      ),
+    ]) {
+      testWidgets('G1 $name gradient fill과 rim은 셰이더 안에서 칠한다', (tester) async {
+        await tester.runAsync(ShaderRegistry.warmUp);
+        await tester.pumpWidget(
+          _host({
+            'shapes': [_bar],
+            'fill': gradient,
+            'rim': {'width': 3, 'gradient': gradient},
+          }),
+        );
+        expect(find.byKey(_key), paintsExactlyCountTimes(#saveLayer, 0));
+        expect(find.byKey(_key), paintsExactlyCountTimes(#drawRect, 2));
+      });
+    }
+
+    for (final (name, gradient) in <(String, Map<String, Object?>)>[
+      (
+        '9 colors',
+        {
+          'colors': [for (var i = 0; i < 9; i++) '#FF${i}0${i}0${i}0'],
+        },
+      ),
+      (
+        'linear begin == end',
+        {
+          'colors': ['#FFFF0000', '#FF0000FF'],
+          'begin': 'center',
+          'end': 'center',
+        },
+      ),
+      (
+        'radial radius 0',
+        {
+          'type': 'radial',
+          'colors': ['#FFFF0000', '#FF0000FF'],
+          'radius': 0,
+        },
+      ),
+    ]) {
+      testWidgets('G3 셰이더가 못 그리는 gradient($name)는 srcIn layer로 칠한다', (
+        tester,
+      ) async {
+        await tester.runAsync(ShaderRegistry.warmUp);
+        await tester.pumpWidget(
+          _host({
+            'shapes': [_bar],
+            'fill': gradient,
+            'rim': {'width': 3, 'gradient': gradient},
+          }),
+        );
+        bool srcIn(Symbol method, List<dynamic> args) =>
+            method == #drawRect &&
+            (args[1] as Paint).blendMode == BlendMode.srcIn &&
+            (args[1] as Paint).shader != null;
+        expect(
+          find.byKey(_key),
+          paints
+            ..something(_isSaveLayer)
+            ..rect(rect: const Rect.fromLTWH(0, 0, 200, 100))
+            ..something(srcIn)
+            ..restore()
+            ..something(_isSaveLayer)
+            ..rect(rect: const Rect.fromLTWH(0, 0, 200, 100))
+            ..something(srcIn)
+            ..restore(),
+        );
+      });
+    }
 
     testWidgets('rim gradient (셰이더 없음)은 stroke를 gradient로 긋는다', (tester) async {
       await tester.pumpWidget(
@@ -568,10 +671,17 @@ void main() {
       );
     });
 
-    testWidgets('shadow는 fill보다 먼저 blur layer에 그림자 색으로 칠한다 (셰이더)', (
+    testWidgets('C1 shadow 입력이 바뀌는 동안은 fill보다 먼저 blur layer에 그림자 색으로 칠한다 (셰이더)', (
       tester,
     ) async {
       await tester.runAsync(ShaderRegistry.warmUp);
+      await tester.pumpWidget(
+        _host({
+          'shapes': [_bar],
+          'shadow': _shadow,
+        }),
+      );
+      // 다음 paint는 입력이 바뀐 뒤의 첫 paint다.
       await tester.pumpWidget(
         _host({
           'shapes': [_bar],
@@ -581,6 +691,7 @@ void main() {
             'offset': [0, 4],
           },
         }),
+        phase: EnginePhase.layout,
       );
       expect(
         find.byKey(_key),
@@ -592,6 +703,131 @@ void main() {
           ..rect()
           ..restore()
           ..rect(),
+      );
+      // 바인딩은 마지막 pump의 phase를 다음 테스트까지 들고 간다.
+      await tester.pump();
+    });
+
+    testWidgets('C2 입력이 그대로인 다음 paint부터 그림자를 이미지 하나로 칠하고 재사용한다', (
+      tester,
+    ) async {
+      await tester.runAsync(ShaderRegistry.warmUp);
+      await tester.pumpWidget(
+        _host({
+          'shapes': [_bar],
+          'shadow': _shadow,
+        }),
+      );
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      await tester.pump();
+      final settled = _record(tester);
+      expect(settled.where(_isBlurLayer), isEmpty);
+      final image = _cachedImage(settled);
+      expect(image, isNotNull);
+      expect(image!.width, greaterThan(200));
+      // 그림자 다음에 fill.
+      expect(
+        settled.indexWhere((c) => c.memberName == #drawImageRect),
+        lessThan(settled.lastIndexWhere((c) => c.memberName == #drawRect)),
+      );
+      expect(_cachedImage(_record(tester)), same(image));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets('C3 shadow·shapes·크기가 바뀌면 다시 live로 칠하고 옛 이미지를 버린다', (
+      tester,
+    ) async {
+      await tester.runAsync(ShaderRegistry.warmUp);
+      Widget host(Map<String, Object?> props, {double width = 200}) => _host(
+        props,
+        wrap: (shape) =>
+            SizedBox(key: _key, width: width, height: 100, child: shape),
+      );
+      const base = {
+        'shapes': [_bar],
+        'shadow': _shadow,
+      };
+      for (final changed in <Widget>[
+        host({
+          ...base,
+          'shadow': {..._shadow, 'color': '#40000000'},
+        }),
+        host({
+          ...base,
+          'shapes': [_bar, _ball],
+        }),
+        host(base, width: 180),
+      ]) {
+        await tester.pumpWidget(host(base));
+        await tester.pump();
+        final image = _cachedImage(_record(tester))!;
+        expect(image.debugDisposed, isFalse);
+
+        await tester.pumpWidget(changed, phase: EnginePhase.layout);
+        final live = _record(tester);
+        expect(live.where(_isBlurLayer), hasLength(1));
+        expect(_cachedImage(live), isNull);
+        expect(image.debugDisposed, isTrue);
+        await tester.pump();
+      }
+    });
+
+    testWidgets('C4 떼어 내거나 셰이더 프로그램이 바뀌면 그림자 이미지를 버린다', (tester) async {
+      Future<ui.Image> settle() async {
+        await tester.runAsync(ShaderRegistry.warmUp);
+        await tester.pumpWidget(
+          _host({
+            'shapes': [_bar],
+            'shadow': _shadow,
+          }),
+        );
+        await tester.pump();
+        return _cachedImage(_record(tester))!;
+      }
+
+      final unmounted = await settle();
+      await tester.pumpWidget(const SizedBox());
+      expect(unmounted.debugDisposed, isTrue);
+
+      final reprogrammed = await settle();
+      ShaderRegistry.reset();
+      await tester.pump();
+      expect(reprogrammed.debugDisposed, isTrue);
+      expect(find.byKey(_key), paints..path());
+    });
+
+    testWidgets('C6 blur 0은 이미지 없이 셰이더로 바로 칠한다', (tester) async {
+      await tester.runAsync(ShaderRegistry.warmUp);
+      await tester.pumpWidget(
+        _host({
+          'shapes': [_bar],
+          'shadow': {..._shadow, 'blur': 0},
+        }),
+      );
+      await tester.pump();
+      final calls = _record(tester);
+      expect(_cachedImage(calls), isNull);
+      expect(calls.where((c) => c.memberName == #saveLayer), isEmpty);
+      expect(calls.where((c) => c.memberName == #drawRect), hasLength(2));
+
+      // 셰이더가 없으면 mask blur Path 그대로, 정착해도 이미지가 없다.
+      ShaderRegistry.reset();
+      await tester.pumpWidget(
+        _host({
+          'shapes': [_bar],
+          'shadow': _shadow,
+        }),
+      );
+      await tester.pump();
+      final hard = _record(tester);
+      expect(_cachedImage(hard), isNull);
+      expect(
+        hard.where(
+          (c) =>
+              c.memberName == #drawPath &&
+              (c.positionalArguments[1] as Paint).maskFilter != null,
+        ),
+        hasLength(1),
       );
     });
 
@@ -759,6 +995,51 @@ void main() {
       }
       expect(reported, isEmpty);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('E1 투명 fill만 있으면 셰이더로 아무것도 칠하지 않는다', (tester) async {
+      await tester.runAsync(ShaderRegistry.warmUp);
+      await tester.pumpWidget(
+        _host({
+          'shapes': [_bar],
+          'fill': '#00000000',
+        }),
+      );
+      expect(find.byKey(_key), paintsExactlyCountTimes(#drawRect, 0));
+      expect(find.byKey(_key), paintsExactlyCountTimes(#saveLayer, 0));
+    });
+
+    testWidgets('E2 투명 fill만 있으면 하드 Path도 긋지 않는다 (셰이더 없음)', (tester) async {
+      await tester.pumpWidget(
+        _host({
+          'shapes': [_bar],
+          'fill': '#00000000',
+        }),
+      );
+      expect(find.byKey(_key), isNot(paints..path()));
+    });
+
+    testWidgets('E3 투명 fill + rim은 rim만 칠하고, 투명 색 gradient fill은 칠한다', (
+      tester,
+    ) async {
+      await tester.runAsync(ShaderRegistry.warmUp);
+      await tester.pumpWidget(
+        _host({
+          'shapes': [_bar],
+          'fill': '#00000000',
+          'rim': {'color': '#FFFFFFFF', 'width': 2},
+        }),
+      );
+      expect(find.byKey(_key), paintsExactlyCountTimes(#drawRect, 1));
+      await tester.pumpWidget(
+        _host({
+          'shapes': [_bar],
+          'fill': {
+            'colors': ['#00000000', '#00FF0000'],
+          },
+        }),
+      );
+      expect(find.byKey(_key), paints..rect());
     });
 
     testWidgets('도형은 히트 테스트에 잡히지 않는다', (tester) async {

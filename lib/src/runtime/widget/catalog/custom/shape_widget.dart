@@ -1,7 +1,9 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../../compile/schema/builtin_language.dart';
@@ -133,6 +135,7 @@ class _ShapeState extends State<_Shape> {
         shadow: _shadow(context, widget.shadow),
         backdropBlur: _clamped(backdrop?['blur'], 'backdrop.blur') ?? 0,
         program: ShaderRegistry.sdfShapes.value,
+        devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1,
       ),
     );
   }
@@ -271,6 +274,7 @@ class _ShapeRender extends LeafRenderObjectWidget {
     required this.shadow,
     required this.backdropBlur,
     required this.program,
+    required this.devicePixelRatio,
   });
 
   final List<ShapePrimitive> primitives;
@@ -283,6 +287,7 @@ class _ShapeRender extends LeafRenderObjectWidget {
   final _ShapeShadow? shadow;
   final double backdropBlur;
   final ui.FragmentProgram? program;
+  final double devicePixelRatio;
 
   @override
   _RenderShape createRenderObject(BuildContext context) =>
@@ -307,6 +312,7 @@ class _RenderShape extends RenderBox {
     shadow = widget.shadow;
     backdropBlur = widget.backdropBlur;
     program = widget.program;
+    devicePixelRatio = widget.devicePixelRatio;
   }
 
   List<ShapePrimitive> _primitives = const [];
@@ -356,8 +362,21 @@ class _RenderShape extends RenderBox {
     if (identical(value, _program)) return;
     _program = value;
     _disposeShaders();
+    _dropShadowImage();
     markNeedsPaint();
   }
+
+  /// Resolution of the settled shadow image.
+  double _devicePixelRatio = 1;
+  set devicePixelRatio(double value) =>
+      _setPaint(_devicePixelRatio, value, (v) => _devicePixelRatio = v);
+
+  // The settled shadow: an image of the live blurred shadow, reused while
+  // the shadow's inputs stay as they were at the previous paint.
+  ui.Image? _shadowImage;
+  _ShadowKey? _shadowImageKey;
+  _ShadowKey? _lastShadowKey;
+  bool _settleScheduled = false;
 
   // One shader per stage, so one stage's uniforms never leak into another
   // stage's draw.
@@ -450,13 +469,18 @@ class _RenderShape extends RenderBox {
         _shadowStage,
         () => _paintShadow(context, offset, shadow, boxes, hard),
       );
+    } else {
+      _dropShadowImage();
     }
     if (_backdropBlur > 0) {
       _stage(_backdropStage, () => _pushBackdrop(context, offset, hard()));
     } else {
       _dropBackdrop();
     }
-    _stage(_fillStage, () => _paintFill(context, offset, boxes, hard));
+    // A transparent solid fill paints nothing; skip its draw.
+    if (_fillGradient != null || _fill.a > 0) {
+      _stage(_fillStage, () => _paintFill(context, offset, boxes, hard));
+    }
     if (_rimWidth > 0) {
       _stage(_rimStage, () => _paintRim(context, offset, boxes, hard));
     }
@@ -474,6 +498,7 @@ class _RenderShape extends RenderBox {
   ) {
     _translated(context.canvas, offset + shadow.offset, (canvas) {
       final program = _program;
+      if (program == null || shadow.blur <= 0) _dropShadowImage();
       if (program == null) {
         final path = hard();
         if (path == null) return;
@@ -488,22 +513,95 @@ class _RenderShape extends RenderBox {
         return;
       }
       final shader = _shadowShader ??= program.fragmentShader();
-      void draw() => _drawCoverage(canvas, shader, boxes, shadow.color);
-      if (shadow.blur <= 0) return draw();
-      canvas.saveLayer(
-        (Offset.zero & size).inflate(shadow.blur * 3),
-        Paint()
-          ..imageFilter = ui.ImageFilter.blur(
-            sigmaX: shadow.blur,
-            sigmaY: shadow.blur,
-          ),
-      );
-      try {
-        draw();
-      } finally {
-        canvas.restore();
+      if (shadow.blur <= 0) {
+        return _drawCoverage(canvas, shader, boxes, shadow.color);
       }
+      final bounds = (Offset.zero & size).inflate(shadow.blur * 3);
+      void live(Canvas canvas) {
+        canvas.saveLayer(
+          bounds,
+          Paint()
+            ..imageFilter = ui.ImageFilter.blur(
+              sigmaX: shadow.blur,
+              sigmaY: shadow.blur,
+            ),
+        );
+        try {
+          _drawCoverage(canvas, shader, boxes, shadow.color);
+        } finally {
+          canvas.restore();
+        }
+      }
+
+      final key = _ShadowKey(boxes, _smooth, shadow, size, _devicePixelRatio);
+      if (key == _shadowImageKey || key == _lastShadowKey) {
+        return _drawSettledShadow(canvas, key, bounds, live);
+      }
+      // The inputs are changing: paint live, and come back once after this
+      // frame so a shape that stopped changing gets its image.
+      _dropShadowImage();
+      _lastShadowKey = key;
+      _scheduleSettle();
+      live(canvas);
     });
+  }
+
+  /// Draws the image of [live] for [key], recording it at device pixel ratio
+  /// over [bounds] (snapped outward to device pixels) when there is none.
+  void _drawSettledShadow(
+    Canvas canvas,
+    _ShadowKey key,
+    Rect bounds,
+    void Function(Canvas canvas) live,
+  ) {
+    final dpr = key.devicePixelRatio;
+    final rect = Rect.fromLTRB(
+      (bounds.left * dpr).floorToDouble() / dpr,
+      (bounds.top * dpr).floorToDouble() / dpr,
+      (bounds.right * dpr).ceilToDouble() / dpr,
+      (bounds.bottom * dpr).ceilToDouble() / dpr,
+    );
+    final width = (rect.width * dpr).round();
+    final height = (rect.height * dpr).round();
+    var image = _shadowImage;
+    if (image == null || key != _shadowImageKey) {
+      _dropShadowImage();
+      final recorder = ui.PictureRecorder();
+      final recording = Canvas(recorder)
+        ..scale(dpr)
+        ..translate(-rect.left, -rect.top);
+      live(recording);
+      final picture = recorder.endRecording();
+      try {
+        image = picture.toImageSync(width, height);
+      } finally {
+        picture.dispose();
+      }
+      _shadowImage = image;
+      _shadowImageKey = key;
+    }
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      rect,
+      Paint()..filterQuality = FilterQuality.low,
+    );
+  }
+
+  /// Repaints once after this frame, while attached.
+  void _scheduleSettle() {
+    if (_settleScheduled) return;
+    _settleScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _settleScheduled = false;
+      if (attached) markNeedsPaint();
+    }, debugLabel: 'shape.shadowSettle');
+  }
+
+  void _dropShadowImage() {
+    _shadowImage?.dispose();
+    _shadowImage = null;
+    _shadowImageKey = null;
   }
 
   /// Blurs what is behind the hard outline: a clip layer around a
@@ -548,6 +646,9 @@ class _RenderShape extends RenderBox {
       }
       final shader = _fillShader ??= program.fragmentShader();
       if (gradient == null) return _drawCoverage(canvas, shader, boxes, _fill);
+      if (_shaderGradient(gradient, size) case final uniforms?) {
+        return _drawCoverage(canvas, shader, boxes, _fill, gradient: uniforms);
+      }
       _tinted(canvas, gradient, () {
         _drawCoverage(canvas, shader, boxes, const Color(0xFFFFFFFF));
       });
@@ -577,6 +678,16 @@ class _RenderShape extends RenderBox {
       final shader = _rimShader ??= program.fragmentShader();
       if (gradient == null) {
         return _drawCoverage(canvas, shader, boxes, _rimColor, rim: true);
+      }
+      if (_shaderGradient(gradient, size) case final uniforms?) {
+        return _drawCoverage(
+          canvas,
+          shader,
+          boxes,
+          _rimColor,
+          rim: true,
+          gradient: uniforms,
+        );
       }
       _tinted(canvas, gradient, () {
         _drawCoverage(
@@ -626,14 +737,104 @@ class _RenderShape extends RenderBox {
     }
   }
 
+  /// Most gradient colors the shader paints; its gradient has one slot each.
+  static const _shaderStops = 8;
+
+  /// No gradient: the stage is tinted by its color.
+  static const _noGradient = <double>[];
+
+  /// The shader's gradient uniforms (`uGKind` through `uGC7`) for [gradient]
+  /// painted over `Offset.zero & size`, or `null` when the shader cannot
+  /// paint it exactly — more than [_shaderStops] colors, a transform, a
+  /// focal point, non-sRGB colors, out-of-order stops or degenerate geometry.
+  ///
+  /// Geometry and implied stops are resolved as `createShader(Offset.zero &
+  /// size)` resolves them.
+  static List<double>? _shaderGradient(Gradient gradient, Size size) {
+    final colors = gradient.colors;
+    final n = colors.length;
+    if (n < 2 || n > _shaderStops || gradient.transform != null) return null;
+    if (colors.any((c) => c.colorSpace != ui.ColorSpace.sRGB)) return null;
+    final separation = 1.0 / (n - 1);
+    final stops =
+        gradient.stops ?? [for (var i = 0; i < n; i++) i * separation];
+    if (stops.length != n) return null;
+    for (var i = 0; i < n; i++) {
+      final inOrder = i == 0 || stops[i] >= stops[i - 1];
+      if (!(stops[i] >= 0 && stops[i] <= 1) || !inOrder) return null;
+    }
+
+    final bounds = Offset.zero & size;
+    Offset point(AlignmentGeometry at) => at.resolve(null).withinRect(bounds);
+
+    // uGKind.x, the tile mode, uGKind.w and uGGeom, in Impeller's terms.
+    final double kind;
+    final TileMode tileMode;
+    final double extra;
+    final List<double> geometry;
+    switch (gradient) {
+      case LinearGradient(:final begin, :final end, tileMode: final mode):
+        final start = point(begin);
+        final axis = point(end) - start;
+        (kind, tileMode) = (1, mode);
+        extra = 1 / (axis.dx * axis.dx + axis.dy * axis.dy);
+        geometry = [start.dx, start.dy, axis.dx, axis.dy];
+      case RadialGradient(:final center, :final radius, tileMode: final mode)
+          when gradient.focal == null && radius > 0:
+        final c = point(center);
+        (kind, tileMode, extra) = (2, mode, 0);
+        geometry = [c.dx, c.dy, radius * bounds.shortestSide, 0];
+      case SweepGradient(
+            :final center,
+            :final startAngle,
+            :final endAngle,
+            tileMode: final mode,
+          )
+          when endAngle > startAngle:
+        final c = point(center);
+        (kind, tileMode, extra) = (3, mode, 0);
+        geometry = [
+          c.dx,
+          c.dy,
+          -startAngle / (2 * math.pi),
+          2 * math.pi / (endAngle - startAngle),
+        ];
+      default:
+        return null;
+    }
+    // begin == end makes extra infinite.
+    if (!extra.isFinite || geometry.any((v) => !v.isFinite)) return null;
+
+    final tile = switch (tileMode) {
+      TileMode.clamp => 0.0,
+      TileMode.repeated => 1.0,
+      TileMode.mirror => 2.0,
+      TileMode.decal => 3.0,
+    };
+    return [
+      kind,
+      tile,
+      n.toDouble(),
+      extra,
+      ...geometry,
+      for (var i = 0; i < _shaderStops; i++) i < n ? stops[i] : 0,
+      for (var i = 0; i < _shaderStops; i++)
+        ...(i < n
+            ? [colors[i].r, colors[i].g, colors[i].b, colors[i].a]
+            : const [0.0, 0.0, 0.0, 0.0]),
+    ];
+  }
+
   /// Draws the box with [shader] painting the fill coverage, or the rim
-  /// coverage when [rim], tinted by [color].
+  /// coverage when [rim], tinted by [color] or, when given, by the
+  /// [_shaderGradient] uniforms [gradient].
   void _drawCoverage(
     Canvas canvas,
     ui.FragmentShader shader,
     List<ShapeBox> boxes,
     Color color, {
     bool rim = false,
+    List<double> gradient = _noGradient,
   }) {
     var i = 0;
     void put(double v) => shader.setFloat(i++, v);
@@ -670,6 +871,10 @@ class _RenderShape extends RenderBox {
       final box = slot(s);
       put(box == null ? 0 : box.smooth ?? _smooth);
     }
+    // uGKind through uGC7: 12 vec4, all zero for no gradient.
+    for (var g = 0; g < 48; g++) {
+      put(g < gradient.length ? gradient[g] : 0);
+    }
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }
 
@@ -685,7 +890,45 @@ class _RenderShape extends RenderBox {
   @override
   void dispose() {
     _disposeShaders();
+    _dropShadowImage();
     _dropBackdrop();
     super.dispose();
   }
+}
+
+/// What a settled shadow image depends on: equal keys paint equal shadows.
+///
+/// [boxes] already carry the size and placement of every primitive.
+final class _ShadowKey {
+  _ShadowKey(
+    this.boxes,
+    this.smooth,
+    this.shadow,
+    this.size,
+    this.devicePixelRatio,
+  );
+
+  final List<ShapeBox> boxes;
+  final double smooth;
+  final _ShapeShadow shadow;
+  final Size size;
+  final double devicePixelRatio;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ShadowKey &&
+      listEquals(other.boxes, boxes) &&
+      other.smooth == smooth &&
+      other.shadow == shadow &&
+      other.size == size &&
+      other.devicePixelRatio == devicePixelRatio;
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(boxes),
+    smooth,
+    shadow,
+    size,
+    devicePixelRatio,
+  );
 }

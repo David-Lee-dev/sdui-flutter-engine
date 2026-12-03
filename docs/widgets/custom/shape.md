@@ -51,6 +51,11 @@ The shader paints only inside the shape's own box; keep primitives (and a dip's 
 
 The shape sits in its own `RepaintBoundary`, so a shape that repaints every frame (a bound value animating) does not repaint its siblings. Each `backdrop` is a full-screen blur pass on the GPU; use one or two per screen.
 
+Cost on the GPU, with the shader loaded:
+- A transparent solid `fill` is not drawn.
+- A `fill` or `rim` gradient is computed in the shader in the same draw (linear, radial and sweep, any tile mode, up to 8 colours). A gradient with more than 8 colours takes an extra offscreen layer.
+- A blurred `shadow` is drawn live, an offscreen blur, while its inputs (primitives, size, `smooth`, `shadow`) change from frame to frame. Once they hold still for a frame, it is drawn from an image of the same blur, kept until they change again (memory about the shadow's box, grown by 3× `blur`, at device resolution). The swap is not visible (≤3/255 per channel in the halo).
+
 ## Protocol
 
 This widget produces the **box** layout protocol and takes no children. This type is not selected directly by `_loop._wrap`; `_loop` may still wrap this widget node as the repeated item. See [Concepts](../../concepts.md#box-and-sliver-protocols) and [Loops](../../loops.md).
