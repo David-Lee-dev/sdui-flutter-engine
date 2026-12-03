@@ -101,7 +101,7 @@ PageRoute<dynamic> _route(WidgetTester tester) =>
     ModalRoute.of(tester.element(find.text('detail')))! as PageRoute<dynamic>;
 FadeTransition _fade(WidgetTester tester) => tester.widget<FadeTransition>(
   find
-      .ancestor(of: find.text('detail'), matching: find.byType(FadeTransition))
+      .ancestor(of: find.text('detail'), matching: find.byWidgetPredicate((w) => w is FadeTransition))
       .first,
 );
 Future<void> _open(WidgetTester tester, GoRouter router, _Loader loader) async {
@@ -187,7 +187,7 @@ void main() {
           expect(
             find.ancestor(
               of: find.text('detail'),
-              matching: find.byType(Opacity),
+              matching: find.byWidgetPredicate((w) => w is Opacity),
             ),
             findsNothing,
           );
@@ -405,12 +405,12 @@ void main() {
               expect(offstage.offstage, isFalse);
             }
             for (final opacity in tester.widgetList<AnimatedOpacity>(
-              find.ancestor(of: child, matching: find.byType(AnimatedOpacity)),
+              find.ancestor(of: child, matching: find.byWidgetPredicate((w) => w is AnimatedOpacity)),
             )) {
               expect(opacity.opacity, 1);
             }
             for (final opacity in tester.widgetList<FadeTransition>(
-              find.ancestor(of: child, matching: find.byType(FadeTransition)),
+              find.ancestor(of: child, matching: find.byWidgetPredicate((w) => w is FadeTransition)),
             )) {
               expect(opacity.opacity.value, 1);
             }

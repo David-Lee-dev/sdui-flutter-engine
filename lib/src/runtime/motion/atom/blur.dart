@@ -19,8 +19,10 @@ final class BlurMotion extends Motion {
     final begin = p.number('begin', 8);
     final end = p.number('end', 0);
     final sigma = begin + (end - begin) * t;
-    if (sigma < 0.01) return child;
+    // One widget type at every sigma: swapping to the bare child at the end of
+    // a blur-in would remount the subtree. Disabled, it adds no layer.
     return ImageFiltered(
+      enabled: sigma >= 0.01,
       imageFilter: ImageFilter.blur(
         sigmaX: sigma.toDouble(),
         sigmaY: sigma.toDouble(),

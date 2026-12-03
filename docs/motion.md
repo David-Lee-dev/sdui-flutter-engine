@@ -90,6 +90,8 @@ When the platform asks to reduce motion (`MediaQuery.disableAnimations`), every 
 
 A repeating layer wraps its child in a `RepaintBoundary`, so the animation repaints only the moving subtree. The decision is made when the layer mounts. A one-shot layer adds nothing to the tree. Since 0.9.0. A layer on a sliver node gets no boundary (since 0.10.1).
 
+A finished effect keeps no compositing layer (since 0.32.0): `fade` at full opacity, `blur` at sigma 0, a transparent `tint` (any blend but `modulate`) and `saturate` at 1 paint the child directly. Each atom keeps one widget type at every value, so reaching or leaving these values never remounts the child (a finished `blur` used to).
+
 ### Frame limit
 
 Any running animation makes the app draw the whole screen at the display rate (60–120 frames per second), which is what heats a phone with a few endless loops on screen. `fps` on a `_motion` entry and `_fps` on a tween `_morph` (since 0.31.0) cap how often that animation asks for a frame:

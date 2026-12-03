@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../widget/util/settled_color_filtered.dart';
 import '../_base.dart';
 
 const _blendTable = <String, BlendMode>{
@@ -25,8 +26,12 @@ final class TintMotion extends Motion {
     final begin = p.color('begin', const Color(0x66000000));
     final end = p.color('end', const Color(0x00000000));
     final blend = _blendTable[p.text('blend')] ?? BlendMode.srcATop;
-    return ColorFiltered(
-      colorFilter: ColorFilter.mode(Color.lerp(begin, end, t) ?? end, blend),
+    final color = Color.lerp(begin, end, t) ?? end;
+    return SettledColorFiltered(
+      colorFilter: ColorFilter.mode(color, blend),
+      // A transparent tint leaves the child unchanged in every blend here
+      // except modulate, which multiplies it to transparent.
+      enabled: color.a > 0 || blend == BlendMode.modulate,
       child: child,
     );
   }

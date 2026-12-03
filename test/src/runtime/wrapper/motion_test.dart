@@ -53,7 +53,7 @@ class _ProbeMotion extends Motion {
 }
 
 double _opacity(WidgetTester tester) =>
-    tester.widget<Opacity>(find.byType(Opacity)).opacity;
+    tester.widget<Opacity>(find.byWidgetPredicate((w) => w is Opacity)).opacity;
 
 Widget _host(Motion m, [Map<String, Object?> params = const {}]) =>
     Directionality(
@@ -309,16 +309,14 @@ void main() {
     testWidgets('one-shot 모션의 트리는 그대로다(RepaintBoundary 없음)', (tester) async {
       await tester.pumpWidget(_fade(const {}));
       expect(_boundaryInside, findsNothing);
-      final opacity = find.byType(Opacity);
+      final opacity = find.byWidgetPredicate((w) => w is Opacity);
       expect(
         find.descendant(of: opacity, matching: find.byType(SizedBox)),
         findsOneWidget,
       );
       expect(
-        tester
-            .element(find.byType(SizedBox))
-            .findAncestorWidgetOfExactType<Opacity>(),
-        isNotNull,
+        find.ancestor(of: find.byType(SizedBox), matching: opacity),
+        findsOneWidget,
       );
       await tester.pumpAndSettle();
     });
@@ -422,7 +420,7 @@ void main() {
     double opacityOf(WidgetTester tester, Key key) {
       final finder = find.descendant(
         of: find.byKey(key),
-        matching: find.byType(Opacity),
+        matching: find.byWidgetPredicate((w) => w is Opacity),
       );
       if (finder.evaluate().isEmpty) return 0.0;
       return tester.widget<Opacity>(finder).opacity;
@@ -1093,7 +1091,7 @@ void main() {
       );
 
       await tester.pumpAndSettle();
-      expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1.0);
+      expect(tester.widget<Opacity>(find.byWidgetPredicate((w) => w is Opacity)).opacity, 1.0);
     });
 
     // 중첩 스크롤(세로 → 탭뷰 → 세로) 안의 목록 항목.
@@ -1274,10 +1272,10 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('hi'), findsOneWidget);
         expect(marker(), findsNothing);
-        final midway = tester.widget<Opacity>(find.byType(Opacity)).opacity;
+        final midway = tester.widget<Opacity>(find.byWidgetPredicate((w) => w is Opacity)).opacity;
         expect(midway, inExclusiveRange(0, 1));
         await tester.pumpAndSettle();
-        expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1);
+        expect(tester.widget<Opacity>(find.byWidgetPredicate((w) => w is Opacity)).opacity, 1);
         expect(errors, isEmpty);
       });
     }
@@ -1312,7 +1310,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(marker(), findsNothing);
       expect(
-        tester.widget<Opacity>(find.byType(Opacity)).opacity,
+        tester.widget<Opacity>(find.byWidgetPredicate((w) => w is Opacity)).opacity,
         inExclusiveRange(0, 1),
       );
       await tester.pumpAndSettle();
@@ -1335,7 +1333,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('hi'), findsOneWidget);
       expect(marker(), findsNothing);
-      expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1);
+      expect(tester.widget<Opacity>(find.byWidgetPredicate((w) => w is Opacity)).opacity, 1);
       data.value = {'s': 1};
       await tester.pumpAndSettle();
       expect(marker(), findsNothing);

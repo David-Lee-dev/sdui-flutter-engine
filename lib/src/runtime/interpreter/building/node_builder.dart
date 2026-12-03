@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:sdui_engine/src/ir/model/directive/_base.dart';
 import 'package:sdui_engine/src/ir/model/layout_protocol.dart';
+import 'package:sdui_engine/src/ir/model/lifecycle_hook.dart';
 import 'package:sdui_engine/src/ir/model/presence_config.dart';
 import '../../log/engine_log.dart';
 import '../../environment/_base.dart';
@@ -54,9 +55,10 @@ final class NodeBuilder {
         child: morph.repeat ? _isolated(morph.child) : build(morph.child),
       ),
       SwitchDirective sw => SwitchObserver(directive: sw),
-      // A scope with lifecycle hooks (a section that loads or ticks) repaints
-      // only its own section, not the sections around it. Other scopes change
-      // only with an interaction, so they stay unisolated (no layer per row).
+      // A scope with an `interval` hook (a section that ticks) repaints only
+      // its own section, not the sections around it. Other scopes, including
+      // those with only mount/render/remount hooks, change about as often as
+      // an interaction does, so they stay unisolated (no layer per row).
       ScopeDirective scope => Scope(
         config: scope.config,
         actions: scope.actions,
@@ -65,9 +67,10 @@ final class NodeBuilder {
         tracksLoading: scope.tracksLoading,
         presence: scope.presence,
         skeletonStyle: scope.skeletonStyle,
-        child: scope.lifecycle.isEmpty
-            ? build(scope.child)
-            : _isolated(scope.child),
+        child:
+            scope.lifecycle.any((h) => h.trigger == LifecycleTrigger.interval)
+            ? _isolated(scope.child)
+            : build(scope.child),
       ),
       SkeletonDirective skeleton => SkeletonSlot(
         bones: build(skeleton.bones),

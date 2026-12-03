@@ -49,7 +49,7 @@ double _opacity(WidgetTester tester, Key key) => tester
       find
           .ancestor(
             of: _content(key),
-            matching: find.byType(FadeTransition, skipOffstage: false),
+            matching: find.byWidgetPredicate((w) => w is FadeTransition, skipOffstage: false),
           )
           .first,
     )
@@ -228,7 +228,7 @@ void main() {
             .widgetList<FadeTransition>(
               find.ancestor(
                 of: _content(_baseKey),
-                matching: find.byType(FadeTransition, skipOffstage: false),
+                matching: find.byWidgetPredicate((w) => w is FadeTransition, skipOffstage: false),
               ),
             )
             .toList();

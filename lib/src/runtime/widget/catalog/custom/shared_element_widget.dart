@@ -346,19 +346,17 @@ class _SharedElementState extends State<SharedElement> {
         // interpolated clip once, including when the destination is square.
         child: RepaintBoundary(
           key: _boundary,
-          child:
-              (_active || _videoLeases.isNotEmpty) &&
-                  _route != null &&
-                  _navigator != null
-              ? SharedVideoScope(
-                  navigator: _navigator!,
-                  tag: widget.tag,
-                  leases: _videoLeases,
-                  canShare: () =>
-                      _registry?.unique(_route!, widget.tag) ?? false,
-                  child: widget.child,
-                )
-              : widget.child,
+          // Always the same scope; a flip of `_active` only switches it on or
+          // off, so the child is not remounted.
+          child: SharedVideoScope(
+            navigator: (_active || _videoLeases.isNotEmpty) && _route != null
+                ? _navigator
+                : null,
+            tag: widget.tag,
+            leases: _videoLeases,
+            canShare: () => _registry?.unique(_route!, widget.tag) ?? false,
+            child: widget.child,
+          ),
         ),
       ),
     ),

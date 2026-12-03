@@ -227,7 +227,7 @@ void main() {
       // 근접도: 활성 탭은 불투명, 먼 탭은 0.4.
       Opacity opacityOf(String label) => tester.widget<Opacity>(
         find
-            .ancestor(of: find.text(label), matching: find.byType(Opacity))
+            .ancestor(of: find.text(label), matching: find.byWidgetPredicate((w) => w is Opacity))
             .first,
       );
       expect(opacityOf('3').opacity, closeTo(1, 1e-6));

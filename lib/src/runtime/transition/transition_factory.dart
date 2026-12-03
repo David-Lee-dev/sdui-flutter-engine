@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'transition_origin.dart';
 import 'package:sdui_engine/src/ir/model/page_transition.dart';
 
+import '../widget/util/settled_opacity.dart';
 import '_base.dart';
 
 /// Owns the process-wide mapping from transition names to implementations.
@@ -119,7 +120,7 @@ final class _FadePageTransition extends PageTransitionEffect {
     Animation<double> secondaryAnimation,
     Widget child,
     PageTransitionSpec spec,
-  ) => FadeTransition(opacity: animation, child: child);
+  ) => SettledFadeTransition(opacity: animation, child: child);
 }
 
 final class _SlidePageTransition extends PageTransitionEffect {
@@ -153,7 +154,7 @@ final class _SlidePageTransition extends PageTransitionEffect {
       child: child,
     );
     return fade
-        ? FadeTransition(opacity: animation, child: position)
+        ? SettledFadeTransition(opacity: animation, child: position)
         : position;
   }
 }
@@ -181,7 +182,7 @@ final class _ZoomPageTransition extends PageTransitionEffect {
     final begin = (spec.params['begin_scale'] as num?)?.toDouble() ?? 0.94;
     return ScaleTransition(
       scale: Tween<double>(begin: begin, end: 1).animate(animation),
-      child: FadeTransition(opacity: animation, child: child),
+      child: SettledFadeTransition(opacity: animation, child: child),
     );
   }
 }
@@ -208,7 +209,7 @@ final class _FadeThroughPageTransition extends PageTransitionEffect {
   ) {
     final threshold = (spec.params['threshold'] as num?)?.toDouble() ?? 0.35;
     final incoming = animation.drive(CurveTween(curve: Interval(threshold, 1)));
-    return FadeTransition(
+    return SettledFadeTransition(
       opacity: incoming,
       child: ScaleTransition(
         scale: Tween<double>(begin: 0.92, end: 1).animate(incoming),
@@ -225,7 +226,7 @@ final class _FadeThroughPageTransition extends PageTransitionEffect {
     PageTransitionSpec spec,
   ) {
     final threshold = (spec.params['threshold'] as num?)?.toDouble() ?? 0.35;
-    return FadeTransition(
+    return SettledFadeTransition(
       opacity: animation
           .drive(CurveTween(curve: Interval(0, threshold)))
           .drive(Tween<double>(begin: 1, end: 0)),
@@ -255,7 +256,7 @@ final class _SharedAxisPageTransition extends PageTransitionEffect {
     PageTransitionSpec spec,
   ) {
     final axis = spec.params['axis'] as String? ?? 'x';
-    final faded = FadeTransition(opacity: animation, child: child);
+    final faded = SettledFadeTransition(opacity: animation, child: child);
     if (axis == 'z') {
       return ScaleTransition(
         scale: Tween<double>(begin: 0.8, end: 1).animate(animation),
@@ -284,7 +285,7 @@ final class _SharedAxisPageTransition extends PageTransitionEffect {
     PageTransitionSpec spec,
   ) {
     final axis = spec.params['axis'] as String? ?? 'x';
-    final faded = FadeTransition(
+    final faded = SettledFadeTransition(
       opacity: animation.drive(Tween<double>(begin: 1, end: 0)),
       child: child,
     );
@@ -327,7 +328,9 @@ final class _ContainerTransformPageTransition extends PageTransitionEffect {
     PageTransitionSpec spec,
   ) {
     final source = TransitionOriginScope.of(context)?.source;
-    if (source == null) return FadeTransition(opacity: animation, child: child);
+    if (source == null) {
+      return SettledFadeTransition(opacity: animation, child: child);
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         return AnimatedBuilder(
@@ -354,14 +357,14 @@ final class _ContainerTransformPageTransition extends PageTransitionEffect {
               children: [
                 ClipPath(
                   clipper: _ContainerClip(rect, radius),
-                  child: Opacity(opacity: incoming, child: child),
+                  child: SettledOpacity(opacity: incoming, child: child),
                 ),
                 Positioned.fromRect(
                   rect: rect,
                   child: IgnorePointer(
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(radius),
-                      child: Opacity(
+                      child: SettledOpacity(
                         opacity: snapshot,
                         child: RawImage(image: source.image, fit: BoxFit.cover),
                       ),
@@ -509,7 +512,7 @@ final class _TapZoomPageTransition extends PageTransitionEffect {
           return Transform.scale(
             scale: ui.lerpDouble(begin, 1, animation.value),
             alignment: alignment,
-            child: Opacity(opacity: animation.value, child: child),
+            child: SettledOpacity(opacity: animation.value, child: child),
           );
         },
       ),

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../widget/util/settled_color_filtered.dart';
 import '../_base.dart';
 
 /// Interpolates color saturation with a luminance-preserving matrix.
@@ -17,8 +18,10 @@ final class SaturateMotion extends Motion {
     final begin = p.number('begin', 0);
     final end = p.number('end', 1);
     final saturation = (begin + (end - begin) * t).clamp(0.0, 2.0).toDouble();
-    return ColorFiltered(
+    return SettledColorFiltered(
       colorFilter: ColorFilter.matrix(_saturationMatrix(saturation)),
+      // Saturation 1 is the identity matrix.
+      enabled: saturation != 1,
       child: child,
     );
   }

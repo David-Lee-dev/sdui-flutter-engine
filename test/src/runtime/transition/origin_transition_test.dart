@@ -181,7 +181,7 @@ void main() {
             BorderRadius.circular(16 * (1 - t)),
           );
           final opacity = tester
-              .widgetList<Opacity>(find.byType(Opacity))
+              .widgetList<Opacity>(find.byWidgetPredicate((w) => w is Opacity))
               .toList();
           expect(
             opacity[0].opacity,
@@ -213,7 +213,7 @@ void main() {
       ),
     );
     expect(
-      tester.widget<FadeTransition>(find.byType(FadeTransition)).opacity.value,
+      tester.widget<FadeTransition>(find.byWidgetPredicate((w) => w is FadeTransition)).opacity.value,
       0.5,
     );
     expect(find.byType(RawImage), findsNothing);
@@ -342,7 +342,7 @@ void main() {
           );
           expect(transform.transform.entry(0, 0), closeTo(0.1 + 0.9 * t, 1e-6));
           expect(
-            tester.widget<Opacity>(find.byType(Opacity)).opacity,
+            tester.widget<Opacity>(find.byWidgetPredicate((w) => w is Opacity)).opacity,
             closeTo(t, 1e-6),
           );
         }

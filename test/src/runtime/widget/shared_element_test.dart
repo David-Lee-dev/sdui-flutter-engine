@@ -317,7 +317,7 @@ void main() {
           for (var i = 0; i < 2; i++) {
             final opacity = tester.widget<Opacity>(
               find
-                  .ancestor(of: images.at(i), matching: find.byType(Opacity))
+                  .ancestor(of: images.at(i), matching: find.byWidgetPredicate((w) => w is Opacity))
                   .first,
             );
             expect(opacity.opacity, closeTo(i == 0 ? 1 - t : t, 1e-6));
@@ -355,7 +355,7 @@ void main() {
         find
             .ancestor(
               of: find.byKey(_content),
-              matching: find.byType(FadeTransition),
+              matching: find.byWidgetPredicate((w) => w is FadeTransition),
             )
             .first,
       );
@@ -378,13 +378,13 @@ void main() {
       final reveal = find
           .ancestor(
             of: find.byKey(_content),
-            matching: find.byType(AnimatedOpacity),
+            matching: find.byWidgetPredicate((w) => w is AnimatedOpacity),
           )
           .first;
       final pageFade = find
           .ancestor(
             of: find.byKey(_content),
-            matching: find.byType(FadeTransition),
+            matching: find.byWidgetPredicate((w) => w is FadeTransition),
           )
           .first;
       expect(tester.widget<AnimatedOpacity>(reveal).opacity, 0);
@@ -399,7 +399,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
       final rendered = tester.renderObject<RenderAnimatedOpacity>(
         find
-            .descendant(of: reveal, matching: find.byType(FadeTransition))
+            .descendant(of: reveal, matching: find.byWidgetPredicate((w) => w is FadeTransition))
             .first,
       );
       // Inspect the reveal's generated FadeTransition separately from the page fade.
@@ -515,7 +515,7 @@ void main() {
           find
               .ancestor(
                 of: find.byKey(_content),
-                matching: find.byType(AnimatedOpacity),
+                matching: find.byWidgetPredicate((w) => w is AnimatedOpacity),
               )
               .first,
         );
@@ -525,7 +525,7 @@ void main() {
           find
               .ancestor(
                 of: find.byKey(_content),
-                matching: find.byType(FadeTransition),
+                matching: find.byWidgetPredicate((w) => w is FadeTransition),
               )
               .first,
         );
@@ -539,7 +539,7 @@ void main() {
                 find
                     .ancestor(
                       of: find.byKey(_content),
-                      matching: find.byType(AnimatedOpacity),
+                      matching: find.byWidgetPredicate((w) => w is AnimatedOpacity),
                     )
                     .first,
               )
@@ -567,7 +567,7 @@ void main() {
             find
                 .ancestor(
                   of: find.byKey(_content),
-                  matching: find.byType(AnimatedOpacity),
+                  matching: find.byWidgetPredicate((w) => w is AnimatedOpacity),
                 )
                 .first,
           )
@@ -853,6 +853,32 @@ void main() {
       );
     },
   );
+  // Layer lightening L4: a TickerMode flip turns video sharing on or off
+  // without remounting the participant's subtree.
+  testWidgets('S1 a TickerMode flip keeps the child State', (tester) async {
+    final enabled = ValueNotifier(true);
+    addTearDown(enabled.dispose);
+    await _pump(
+      tester,
+      ValueListenableBuilder<bool>(
+        valueListenable: enabled,
+        builder: (_, on, child) => TickerMode(enabled: on, child: child!),
+        child: const Align(
+          alignment: Alignment.topLeft,
+          child: SharedElement(tag: 'item', child: _Probe()),
+        ),
+      ),
+    );
+    final state = tester.state(find.byType(_Probe));
+
+    enabled.value = false;
+    await tester.pump();
+    expect(tester.state(find.byType(_Probe)), same(state));
+
+    enabled.value = true;
+    await tester.pump();
+    expect(tester.state(find.byType(_Probe)), same(state));
+  });
 }
 
 class _PlatformController extends PlatformViewController {
@@ -864,4 +890,16 @@ class _PlatformController extends PlatformViewController {
   Future<void> dispatchPointerEvent(PointerEvent event) async {}
   @override
   Future<void> dispose() async {}
+}
+
+class _Probe extends StatefulWidget {
+  const _Probe();
+
+  @override
+  State<_Probe> createState() => _ProbeState();
+}
+
+class _ProbeState extends State<_Probe> {
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 40, height: 40);
 }

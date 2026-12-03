@@ -1,8 +1,10 @@
 import 'package:flutter/widgets.dart';
 
 import '../../../util/props_resolver.dart';
+import '../../util/settled_opacity.dart';
 
-/// `opacity` — Builds Flutter's [Opacity] with a value clamped to Flutter's valid range.
+/// `opacity` — Builds [SettledOpacity] (Flutter's [Opacity] without a layer
+/// at full opacity) with a value clamped to Flutter's valid range.
 ///
 /// ```yaml
 /// _type: opacity
@@ -22,7 +24,7 @@ final class OpacityWidget {
     Map<String, Object?> props,
     List<Widget> children,
   ) {
-    return Opacity(
+    return SettledOpacity(
       opacity: PropsResolver.ratio01(props['opacity']) ?? 1.0,
       child: children.isEmpty ? null : children.first,
     );

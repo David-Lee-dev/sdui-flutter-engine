@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.32.0 (unreleased)
+
+Internal: fewer compositing layers with the same pixels. No template
+contract change. Spec: `_docs/spec/layer-lightening.md`.
+
+- The `opacity` widget, the `fade` motion, the loading image fades
+  (`loadingImageTransition`, exported `fadeInImageFrame`), page transition
+  fades, the shared-element `after_shared` reveal and modal fades composite
+  only while the alpha is partial; at full opacity they add no
+  `OpacityLayer` and are not repaint boundaries. Their widget types are
+  subclasses of Flutter's `Opacity` / `FadeTransition` / `AnimatedOpacity`,
+  so a test that finds them with `find.byType(Opacity)` (exact type) must
+  use `find.byWidgetPredicate((w) => w is Opacity)`.
+- `blur`, `tint` and `saturate` motions add no filter layer at their no-op
+  values. Fix: a finished `blur` no longer remounts its child.
+- Fix: a `shared_element` no longer remounts its child when video sharing
+  turns on or off (tab change, `TickerMode`, route state).
+- Loop `list` / `grid` with `physics: never` build without per-item repaint
+  boundaries.
+- A `_scope` is isolated in a repaint boundary only when it has an
+  `interval` hook (was: any lifecycle hook).
+- `LoopTelemetryScope` notifies dependents only when its entries change.
+
 ## 0.31.0 (unreleased)
 
 - **BREAKING:** `Sdui.initialize` and `Engine.initialize` take a new

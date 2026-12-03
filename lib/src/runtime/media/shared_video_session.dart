@@ -9,27 +9,36 @@ import 'video_source_registry.dart';
 final _sessions = Expando<Map<(String, String), SharedVideoSession>>();
 
 /// A shared-element participant exposes its leased media to the Hero shuttle.
+///
+/// The participant always builds this scope, so turning sharing on or off
+/// does not change its subtree's shape (no remount); [of] finds it only while
+/// [navigator] is set, i.e. while sharing is enabled.
 class SharedVideoScope extends InheritedWidget {
   const SharedVideoScope({
     super.key,
-    required this.navigator,
+    required NavigatorState? navigator,
     required this.tag,
     required this.leases,
     required this.canShare,
     required super.child,
-  });
+  }) : _navigator = navigator;
 
-  final NavigatorState navigator;
+  final NavigatorState? _navigator;
   final String tag;
   final Set<SharedVideoLease> leases;
   final bool Function() canShare;
 
-  static SharedVideoScope? of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<SharedVideoScope>();
+  NavigatorState get navigator => _navigator!;
+
+  static SharedVideoScope? of(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<SharedVideoScope>();
+    return scope?._navigator == null ? null : scope;
+  }
 
   @override
   bool updateShouldNotify(SharedVideoScope oldWidget) =>
-      navigator != oldWidget.navigator || tag != oldWidget.tag;
+      _navigator != oldWidget._navigator || tag != oldWidget.tag;
 }
 
 /// Retains one controller across route participants and the live flight.

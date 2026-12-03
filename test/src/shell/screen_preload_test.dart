@@ -169,7 +169,7 @@ PageRoute<dynamic> _route(WidgetTester tester, String text) =>
 FadeTransition? _fade(WidgetTester tester, String text) {
   final fades = find.ancestor(
     of: find.text(text),
-    matching: find.byType(FadeTransition),
+    matching: find.byWidgetPredicate((w) => w is FadeTransition),
   );
   return fades.evaluate().isEmpty
       ? null
@@ -1011,7 +1011,7 @@ void main() {
         .widgetList<FadeTransition>(
           find.ancestor(
             of: find.text('home', skipOffstage: false),
-            matching: find.byType(FadeTransition, skipOffstage: false),
+            matching: find.byWidgetPredicate((w) => w is FadeTransition, skipOffstage: false),
           ),
         )
         .map((fade) => fade.opacity.value)

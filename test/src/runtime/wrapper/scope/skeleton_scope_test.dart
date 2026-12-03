@@ -122,7 +122,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(_skeletonKey), findsNothing);
       expect(find.byType(ShaderMask), findsNothing);
-      expect(find.byType(FadeTransition), findsNothing);
+      expect(find.byWidgetPredicate((w) => w is FadeTransition), findsNothing);
     });
 
     testWidgets('fades the skeleton after loading finishes beyond grace', (

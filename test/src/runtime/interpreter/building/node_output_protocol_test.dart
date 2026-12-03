@@ -308,8 +308,10 @@ void main() {
                     '_action': {
                       'load': {'_type': 'set', 'x': 1},
                     },
+                    // `interval`: the hook that isolates a scope (layer
+                    // lightening L6); the long period never fires here.
                     '_lifecycle': [
-                      {'on': 'mount', 'action': 'load'},
+                      {'on': 'interval', 'action': 'load', 'every': 600000},
                     ],
                   },
                   '_child': {'_type': 'text', 'value': 'content'},
@@ -329,6 +331,7 @@ void main() {
         ),
         findsWidgets,
       );
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets(
