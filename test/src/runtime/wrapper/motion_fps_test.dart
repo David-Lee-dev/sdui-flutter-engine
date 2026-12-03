@@ -269,6 +269,20 @@ void main() {
       );
     });
 
+    testWidgets('M5b: 템플릿 갱신으로 끝없는 반복이 횟수 반복이 되면 그 횟수로 끝난다', (tester) async {
+      _countFrames(tester);
+      Widget layer(Object repeat) => _plain(
+        _layer({'repeat': repeat, 'duration': 100, 'repeat_delay': 50}),
+      );
+      await tester.pumpWidget(layer(true));
+      await _step(tester, const Duration(milliseconds: 230));
+      await tester.pumpWidget(layer(2));
+      // Two legs take 250 ms; a restarted run is well over by now.
+      await _step(tester, const Duration(seconds: 1));
+      expect(await _step(tester, const Duration(seconds: 1)), 0);
+      expect(_t(tester), 1);
+    });
+
     testWidgets('M6: 낮은 fps에서도 repeat_delay 주기를 지킨다', (tester) async {
       await tester.pumpWidget(
         _plain(

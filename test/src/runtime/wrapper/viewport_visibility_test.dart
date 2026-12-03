@@ -56,4 +56,60 @@ void main() {
     await tester.pumpWidget(_nested(key, top: 1000));
     expect(_visible(tester, key), isFalse);
   });
+
+  testWidgets('V7: 안쪽 viewport가 잘라 낸 뒤 바깥 viewport에 남는 곳이 없으면 보이지 않는다', (
+    tester,
+  ) async {
+    // Outer viewport y 0–100; inner viewport at y 150–250; the box spans
+    // y 50–300. Each viewport overlaps the box, but the part the inner one
+    // shows (150–250) lies outside the outer one.
+    const key = Key('box');
+    final inner = ScrollController();
+    addTearDown(inner.dispose);
+    Widget nested(double top) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 100,
+          height: 100,
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                SizedBox(height: top),
+                SizedBox(
+                  height: 100,
+                  child: SingleChildScrollView(
+                    controller: inner,
+                    child: const Column(
+                      children: [
+                        SizedBox(key: key, width: 100, height: 250),
+                        SizedBox(height: 1000),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2000),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    bool visible() {
+      final element = tester.element(find.byKey(key));
+      return isVisibleInViewports(
+        element.findRenderObject(),
+        findAncestorScrollables(element),
+      );
+    }
+
+    await tester.pumpWidget(nested(0));
+    expect(visible(), isTrue);
+
+    await tester.pumpWidget(nested(150));
+    inner.jumpTo(100);
+    await tester.pump();
+    expect(visible(), isFalse);
+  });
 }

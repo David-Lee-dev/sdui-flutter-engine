@@ -387,6 +387,12 @@ class _MotionWrapperState extends State<MotionWrapper>
       _started = true;
       _passGate();
       _run();
+    } else if (_started &&
+        _entrance &&
+        widget.phase != MotionPhase.exit &&
+        _repeatChanged(prev, next)) {
+      // A running entrance restarts so the new repeat settings apply.
+      _run();
     } else if (!next.repeat && next.reverse != prev.reverse) {
       if (_reduce) {
         _controller.value = next.reverse ? 0 : 1;
@@ -395,6 +401,13 @@ class _MotionWrapperState extends State<MotionWrapper>
       }
     }
   }
+
+  static bool _repeatChanged(MotionPlan a, MotionPlan b) =>
+      (a.repeat || b.repeat) &&
+      (a.repeat != b.repeat ||
+          a.repeatCount != b.repeatCount ||
+          a.repeatDelay != b.repeatDelay ||
+          a.reverse != b.reverse);
 
   @override
   MotionPhase get phase => widget.phase;

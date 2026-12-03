@@ -44,8 +44,9 @@ List<ScrollableState> scrollablesDrawnAround(
   ];
 }
 
-/// True when [slot] has non-zero overlap with every viewport of
-/// [scrollables].
+/// True when some area of [slot] survives clipping by every viewport of
+/// [scrollables], nearest first: each viewport tests only what the inner
+/// ones left visible.
 ///
 /// When a motion's first frame collapses the slot's box (a reveal starts at
 /// width or height 0, possibly inside other motions), the slot keeps its
@@ -58,17 +59,21 @@ bool isVisibleInViewports(
   RenderObject? slot,
   List<ScrollableState> scrollables,
 ) {
-  final rect = _visibleRect(slot);
-  if (rect == null) return false;
+  final own = _visibleRect(slot);
+  if (own == null) return false;
+  var rect = own;
+  RenderObject from = slot!;
   for (final s in scrollables) {
     final viewport = s.context.findRenderObject() as RenderBox?;
     if (viewport == null || !viewport.attached) return false;
     final transformed = MatrixUtils.transformRect(
-      slot!.getTransformTo(viewport),
+      from.getTransformTo(viewport),
       rect,
     );
     final viewportRect = Offset.zero & viewport.size;
     if (!transformed.overlaps(viewportRect)) return false;
+    rect = transformed.intersect(viewportRect);
+    from = viewport;
   }
   return true;
 }

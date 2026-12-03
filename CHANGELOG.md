@@ -69,7 +69,9 @@
   while outside every ancestor scrollable's viewport and continue at their
   elapsed-time phase when back in view; one-shots, counted repeats and exits
   still finish offscreen. A sliver node counts as visible only if it is
-  inside every ancestor viewport, not just its own.
+  inside every ancestor viewport, not just its own. Inside nested
+  scrollables, each outer viewport sees only what the inner ones leave
+  visible.
 - A counted or pausing `_motion` repeat runs as one timeline: each leg
   starts at its multiple of duration + `repeat_delay` from the run's start,
   so a late (limited, or busy-clock) frame shows the leg its time puts it
@@ -77,7 +79,8 @@
   leg count at the display-rate time. Before, a frame landing a whole leg
   late could stop the loop or re-enter it endlessly, and a delay on a busy
   clock added up to one frame interval per leg. The delay itself requests
-  no frames.
+  no frames. A template update that changes `repeat`, `repeat_delay` or
+  `reverse` of a running repeat restarts it with the new settings.
 - New `ClockedTickerProviderStateMixin`: a single-ticker provider like
   `SingleTickerProviderStateMixin` with `tickerFps`, `pauseOffscreen`,
   `tickerHeld` (mute while keeping elapsed time) and an overridable
