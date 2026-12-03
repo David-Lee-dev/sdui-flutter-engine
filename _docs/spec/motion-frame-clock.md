@@ -1,0 +1,88 @@
+# Motion frame clock (0.31.0)
+
+Owner decisions 2026-12-03 (tuk heat investigation): one shared clock; each node paces itself; frame limits 10 | 12 | 15 | 20 | 30 | 60 | 120 set per motion in the template; default is the display rate; GIFs advance at their own rate on the same clock; offscreen endless animations pause. Two independent design reviews (codex, claude) approved with changes; their changes are folded in below.
+
+Evidence (Galaxy Z Flip6, profile): any running vsync `Ticker` composites the whole scene at display rate. tuk home with 3 endless `_motion`s and a GIF: ~200 % CPU (Vulkan), ~138 % (OpenGL ES). A minimal Flutter app: ~90 % with two endless animations at vsync, ~30 % when both step on one shared 24 fps timer. Independent per-node timers do not coalesce (56 fps measured).
+
+## Requirements
+
+- R1 Frame limit values are 10, 12, 15, 20, 30, 60, 120 — the divisors of 60 (and so of 120) that make sense for animation, so every step lands on an even vsync interval on 60 Hz and 120 Hz panels. Mixed values (e.g. 15 with 20) still coalesce on the finest active grid; the slower node's spacing is then uneven but averages its rate. 120 means the display rate (stock vsync ticker, no clock). Any other value, including values above 120, is unsupported: it falls back to the display rate with a debug log (the compiler's "only typos fail" rule).
+- R2 Template keys: `_motion` item `fps`; `_morph` `_fps`. `_fps` under `_spring` is ignored with a debug log (the spring is not disabled). Templates that use either key ship as a new template version mapped only to app versions whose engine is >= 0.31.0 (0.30.0 throws on an unknown `_morph` key). The engine declares the feature `motion_fps_v1` for `_requires`.
+- R3 Default: every run without the key runs at the display rate, exactly as today; only an explicit `fps` / `_fps` limits it (owner decision 2026-12-03: "기본은 화면 주사율. template에서 필요시 프레임 제한"). `MotionPlan` / `MorphDirective` carry the explicit value or null (`animated_text` copies it). A preset (`float` etc.) passes `fps` to the motions it expands to. To catch omissions, the template compiler emits a debug warning for an endless repeat (`_motion`: `repeat: true` with no count; `_morph`: `_repeat: true`) without a limit; it does not change behaviour.
+- R4 One shared clock is a subscription hub only: it never requests frames. Each node decides on each pulse whether its own interval is due and only then requests the next frame. Nodes due on the same pulse share one frame, so the scene composites at most at the highest active node rate (10+20 -> 20 frames/s, not 30).
+- R5 Elapsed time keeps vsync timestamps, so speeds, durations, curves, `repeat_count`, `repeat_delay`, exit, reduced motion and the start gate are unchanged. A leg completion observed late is subtracted from the following `repeat_delay`, so delayed loops keep their period.
+- R6 Offscreen pause applies to endless repeats and GIFs only: a node not visible in every ancestor viewport stops requesting frames; visible again it continues (a `repeat()` loop at its elapsed-time phase, a GIF from its paused frame) and never restarts. Visibility is checked after frames the app draws anyway (no frame of its own), so scroll and layout-only moves both count. One-shots run to completion offscreen.
+- R7 Rate and pause policy are applied on every run entry: run, template update, `playExit`, `cancelExit`. An `on: both` exit does not inherit its endless entrance's policy.
+- R8 Unchanged (display rate): `_spring` morphs, scroll, gestures, page transitions, `modal_frame`, presence's own controller, skeleton, `swipe_pane` page animation, `model_3d` (its own `Model3dFrameClock`, a different clock that drives the renderer without Flutter frames).
+- R9 Background: when frames are disabled the hub hands due waiters to Flutter and stops its timer; Flutter's frame on resume restarts it. Missed pulses are not replayed.
+- R10 App GIF (tuk): advances on the hub at its own frame durations, rounded up to the next limit value for its pace (24 fps GIF -> 30), requesting a frame only when a decoded next frame is due; stops on completion or error. Sizing, tint, fit, alignment, repeat, error widget, file fade-in and replay-from-start on remount match today's `Image` + `ReplayableImage`.
+- R11 TickerMode is a required host contract (owner decision 2026-12-03). The engine compiles with the host's Flutter SDK; reading `TickerMode` differs between 3.38.9 (`TickerMode.getNotifier` -> `ValueListenable<bool>`) and 3.50 (`TickerModeData`, `getValuesNotifier`, `Ticker.forceFrames`, old API deprecated), and naming a 3.50-only symbol breaks 3.38 hosts at compile time. So the engine ships no implementation: `Sdui.initialize` / `Engine.initialize` take `required TickerModeSource tickerMode` (exported contract: `notifierOf(context)` returns the governing listenable and registers the dependency; `apply(mode, ticker)` applies a value, e.g. `forceFrames`, and returns whether ticking is enabled). `ClockedTickerProviderStateMixin` reads `TickerMode` only through it, re-subscribing on dependency change and on activate, and sets `muted = !enabled || (pauseOffscreen && offscreen)`. The contract file uses only API present in both SDKs. A bare mount without the contract (tests without `Engine.initialize`) does not observe `TickerMode` for these tickers.
+
+## Structure
+
+- `lib/src/runtime/motion/frame_clock.dart` (new): private `FrameClock` hub (`Timer.periodic` at the finest interval among live, unmuted, paced tickers; tick count is the slot index so fake-async drives it; grid origin kept across rate changes; stops at zero demand), private `ClockedTicker extends Ticker` (overrides `scheduled`, `scheduleTick`, `unscheduleTick`; pulse hand-off clears waiting then calls `super.scheduleTick()` with `rescheduling: false`; half-pulse tolerance on due slots; live rate change without restarting the controller), and the exported `ClockedTickerProviderStateMixin` (close copy of Flutter 3.38.9 `SingleTickerProviderStateMixin`, TickerMode muting kept; `tickerFps`, `pauseOffscreen`, and an overridable `wantsTick` admission check used by the GIF).
+- `lib/src/contract/ticker_mode_source.dart` (new, exported `TickerModeSource`, R11) and `lib/src/runtime/motion/ticker_mode_source_registry.dart` (new, internal, nullable like `Model3dSourceRegistry`; installed by `Engine.initialize`, frozen by `EngineCatalog.freeze`, reset by `resetEngineForTest`). `Sdui.initialize` forwards it. The test host implementation (`test/support/test_ticker_mode_source.dart`, written against 3.50) is installed by `Engine.initialize` call sites in tests and by `pumpEngineTemplate` for bare mounts.
+- `lib/src/runtime/wrapper/viewport_visibility.dart` (new, not exported): pure functions split from the private visibility helpers in `wrapper/motion.dart`.
+- Modified: `motion/_base.dart` (`MotionPlan.fps`), `widget/catalog/custom/animated_text/animated_text_effects.dart` (copy `fps`), `ir/model/directive/morph_directive.dart` (`fps`), `compile/compiler/template_compiler.dart` (`_fps` key, `motion_fps_v1`), `wrapper/motion.dart` and `wrapper/scope/morph_scope.dart` (`_MorphScopeState` only: mixin swap and policy per R3/R6/R7), `lib/sdui_engine.dart` (export the mixin).
+- Docs: `docs/motion.md`, `CHANGELOG.md` 0.31.0. Known limits: 40/50-like mixes are not offered; a paced run started from a Timer may begin up to one pulse late; `pumpAndSettle` returns between pulses of a paced loop; the engine's `indexed_stack` does not mute hidden children (Flutter `IndexedStack` keeps animations).
+
+## Tests
+
+Engine cases (the app GIF cases of R10 belong to the tuk task). Levels: unit = plain `test`, widget = `testWidgets` through the public mixin or the template (`EngineRunner`). "Frames" counts pumps that had a frame scheduled while stepping fake time 1 ms at a time; no test-only seam.
+
+| id | req | input | preconditions | expected | level |
+|---|---|---|---|---|---|
+| C1 | R2 | `_morph {_to:1,_as:n,_fps:30}` | compile | `MorphDirective.fps == 30`, no error | unit |
+| C2 | R3 | `_morph` without `_fps` | compile | `fps == null` | unit |
+| C3 | R1 | `_fps` 24, `"x"`, 240 | compile | compiles (no throw), value carried for the runtime to reject | unit |
+| C4 | R2 | `_spring: default` + `_fps: 30` | compile | spring kept (not degraded to "no animation") | unit |
+| C5 | R2 | `_requires: [motion_fps_v1]` | compile | accepted; in `knownFeatures` | unit |
+| C6 | R2 | `_motion {type: fade, fps: 30}` | compile | `fps` reaches the motion params | unit |
+| P1 | R1 | `MotionPlan.from({fps: f})`, f in 10,12,15,20,30,60,120 | — | `plan.fps == f` | unit |
+| P2 | R1/R3 | no `fps`; 24, 40, 121, 240, 0, -10, `"30"`, 30.5, true | — | `plan.fps == null` | unit |
+| P3 | R3 | preset `float` + `fps: 15` | `MotionPresets.expand` → `MotionPlan.from` | every expanded atom's plan has `fps 15` | unit |
+| P4 | R3 | `animated_text` motion plan with `fps: 20` | — | `plan.fps == 20` | unit |
+| H1 | R4 | one paced repeat at 10 | 1 s | 10 ticks, 10 frames | widget |
+| H2 | R4 | 10 + 20 | 1 s | 20 frames; 10 and 20 ticks; every 10-tick shares a frame with a 20-tick | widget |
+| H3 | R1/R4 | 15 + 20 | 1 s | 20 frames; 15 ticks of the 15 node | widget |
+| H4 | R4 | 20 + 30 | 1 s | 30 frames; 20 and 30 ticks | widget |
+| H5 | R4 | 20 + 60 | 1 s | 60 frames; 20 and 60 ticks | widget |
+| H6 | R1 | fps null and 120 | 16 ms pumps | a tick every pumped frame (stock vsync), no clock | widget |
+| H7 | R5 | paced 10, linear 1 s forward | step | value at each tick = elapsed vsync time / duration | widget |
+| H8 | R4 | stop a paced controller while waiting | 1 s more | no tick, no frame; dispose leaves no timer | widget |
+| H9 | R4 | A's tick stops B, both due on one frame | — | B does not tick again; no exception | widget |
+| H10 | R4 | leg restart inside its own tick (`forward(from: 0)` on completion) at 10 | 1 s | still 10 ticks/s | widget |
+| H11 | R9 | app paused (frames disabled) for 1 s, then resumed | paced 10 | no frames while paused; ticks resume at 10/s after resume; time jump read from vsync (no replay) | widget |
+| H12 | R10 API | `wantsTick` false | paced 10 | no frame on due pulses; true again → ticks on next due pulse | widget |
+| H13/T1 | R11 | `TickerMode(enabled: false)` around a paced node, test contract installed | 1 s | no ticks, no frames; enabled → resumes; both values pass through the contract's `apply` | widget |
+| T2 | R11 | `TickerMode(forceFrames: true)`, test contract installed | — | the contract receives the engine's ticker and its `forceFrames` is set | widget |
+| T3 | R11 | `TickerMode(enabled: false)`, no contract (bare mount) | 1 s | ticker runs (TickerMode not observed) | widget |
+| T4 | R11 | `Engine.initialize(tickerMode: x)`; `Sdui.initialize(tickerMode: x)` | — | registry holds `x` and is frozen; the facade forwards it. Omitting the argument is a compile error by signature (no runtime test) | unit |
+| H14 | R4 | live rate change 10 → null → 10 → 30 without restarting the controller | — | rate follows each change; controller keeps its run (no restart) | widget |
+| H15 | R4 | start a paced 10 node from a Timer | clock idle | first tick within one pulse (100 ms); in practice on the next frame, since an idle clock pulses when it starts | widget |
+| A1 | — | two tickers from one State | debug | assertion error (single ticker) | widget |
+| V1 | R6 | endless `_motion` in a `ListView`, scrolled out then back | display rate | no frames while out; back → continues from its elapsed-time phase (no restart) | widget |
+| V2 | R6 | layout-only move out of view (padding change, no scroll) and back | — | pauses, then resumes | widget |
+| V3 | R6 | one-shot `_motion` scrolled out mid-run | — | completes while offscreen | widget |
+| V4 | R6 | no ancestor scrollable | endless | never paused | widget |
+| V5 | R6 | node reparented (GlobalKey) from an offscreen list slot to outside the list | — | resumes ticking | widget |
+| M1 | R3 | `_motion` endless without `fps` | — | a frame every pump (display rate) | widget |
+| M2 | R3 | `_motion` endless `fps: 10` | 1 s | 10 frames | widget |
+| M3 | R6 | `repeat: 3` scrolled out | — | keeps running offscreen (not endless) | widget |
+| M4 | R7 | `on: both` endless entrance, exit while offscreen | presence exit | exit runs to completion offscreen at the item's `fps` | widget |
+| M5 | R7 | template update `fps` 10 → 30 | running | 30 frames/s after the update | widget |
+| M6 | R5 | `fps: 10`, `duration: 250`, `repeat_delay: 100`, 4 legs | — | legs start 350 ms apart (± one pulse, no accumulating overshoot) | widget |
+| M7 | R1/R3 | endless without `fps`; with `fps: 30`; `fps: 24` | debug log captured | one "no frame limit" log; none; one "unsupported" log and display rate | widget |
+| F1 | R2 | `_morph _repeat _fps: 15` | 1 s | 15 frames | widget |
+| F2 | R6 | `_morph _repeat` scrolled out; non-repeating `_morph` scrolled out | — | repeat pauses; one-shot completes | widget |
+| F3 | R7 | template update changing only `_fps` | running | new rate, value not restarted | widget |
+| F4 | R2/R8 | `_spring` + `_fps: 10` | — | spring ticks every frame; one "ignored" log | widget |
+| F5 | R1/R3 | `_repeat` without `_fps`; `_fps: 24` | debug log | one "no frame limit" log; one "unsupported" log, display rate | widget |
+
+Existing motion/morph tests run at the display rate by default and stay unchanged unless listed in the implementation report.
+
+### Implementation notes (engine, 2026-12-03)
+
+- The "only typos fail" debug lines (unsupported value, `_fps` under `_spring`, endless loop without a limit) are logged by the runtime layer that reads the value (`MotionWrapper`, `MorphScope`, `SpringMorphScope` init), once per node and note, not by the compiler: the compile stage must stay free of Flutter and the runtime (`test/architecture_boundary_test.dart`), and `EngineLog` is runtime. `MorphDirective.fps` therefore carries the `_fps` value as written (like `curve`); the runtime keeps supported values.
+- The clock defers its stop to the end of the current task when demand reaches zero, so a ticker restarted from its own tick (a repeat leg) keeps its slot on the grid; a clock started from idle pulses at once, so a run starting from rest is not held back by a pulse.
+- In the background the clock hands every waiter (not only due ones) to Flutter before stopping: a waiter left behind would have no timer to wake it after resume.

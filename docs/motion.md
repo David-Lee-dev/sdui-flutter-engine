@@ -46,6 +46,7 @@ Nothing in these cases reaches `SduiErrorObserver` or `NodeGuard`; a debug build
 | `trigger` | any | `null` | Runtime restart identity; also restarts a leg count. |
 | `start` | `'visible'` or `'mount'` | `'visible'` | Inside an ancestor `Scrollable`, `'mount'` skips the start gate below and starts (counting `delay`) as soon as the layer mounts. Since 0.13.0. |
 | `exit_delay` | milliseconds, 0–1,000,000 | `0` | Wait before the exit run of an `on: exit` or `on: both` entry plays; the entrance ignores it. Use expressions to stagger exits (for example in reverse order). Since 0.22.0; declare `_requires: [anchored_overlay_v1]`. |
+| `fps` | `10`, `12`, `15`, `20`, `30`, `60` or `120` | display rate | Frame limit of this layer; see [Frame limit](#frame-limit). Since 0.31.0. |
 
 A `repeat` value that is neither a bool nor a whole number in 1–1000 (`0`, `2.5`, `1001`, `'x'`) falls back to the atom default, and an invalid `repeat_delay` to `0`. With `reverse`, odd legs run backwards, so `repeat: 2, reverse: true` goes there and back and stops at the start. A counted or pausing repeat detects each leg's end on the frame after it is due, so the next leg may start up to one frame late. Declare `_requires: [motion_repeat_v1]` for counts and `repeat_delay`. A `start` value other than `'mount'` (an unknown string, or any non-string) falls back to `'visible'`. Declare `_requires: [motion_start_v1]` for `start: 'mount'`.
 
@@ -88,6 +89,28 @@ When the platform asks to reduce motion (`MediaQuery.disableAnimations`), every 
 ### Repaint isolation
 
 A repeating layer wraps its child in a `RepaintBoundary`, so the animation repaints only the moving subtree. The decision is made when the layer mounts. A one-shot layer adds nothing to the tree. Since 0.9.0. A layer on a sliver node gets no boundary (since 0.10.1).
+
+### Frame limit
+
+Any running animation makes the app draw the whole screen at the display rate (60–120 frames per second), which is what heats a phone with a few endless loops on screen. `fps` on a `_motion` entry and `_fps` on a tween `_morph` (since 0.31.0) cap how often that animation asks for a frame:
+
+```yaml
+_motion: { type: float, fps: 15 }
+_morph: { _from: 0, _to: 1, _as: glow, _duration: 1600, _repeat: true, _reverse: true, _fps: 20 }
+```
+
+- Values are `10`, `12`, `15`, `20`, `30`, `60` and `120`; each lands on an even vsync interval on 60 Hz and 120 Hz panels. `120` means the display rate. Anything else (`24`, `40`, values above 120, non-numbers, expressions in `_fps`) runs at the display rate and logs one debug line per node.
+- Without the key an animation runs at the display rate, as before 0.31.0. A debug build logs one line per node for an endless loop without a limit (`repeat: true` with no count, `_morph._repeat: true`) as a reminder; nothing else changes.
+- Limited animations share one clock: animations due at the same moment share one frame, so the screen draws at most at the highest active limit (a 10 and a 20 together draw 20 frames per second, not 30). With mixed limits such as 15 and 20 the slower one steps unevenly on the faster grid but keeps its average rate.
+- Speed is unchanged: progress is read from the frame's vsync time, so `duration`, curves, `delay`, `repeat`, `repeat_delay`, exits, reduced motion and the start gate behave the same; only the number of frames drops. A counted or pausing repeat whose leg ends on a late frame shortens the following `repeat_delay` by that overshoot, so the loop keeps its period.
+- A run that starts while no limited animation is running draws its first frame at once; one that joins running limited animations waits for the next step of the shared clock (at most one step).
+- With a preset (`float`, `pulse`, ...) the `fps` applies to every atom it expands to.
+- The policy is set on every run: the entrance, a template update (an `fps` change applies to the running loop without restarting it), and an `on: exit`/`both` exit or its cancellation, which run at the entry's `fps` as one-shots.
+- `_fps` under `_spring` is ignored (the spring still runs, at the display rate) and logs one debug line. Scroll, gestures, page transitions, modals, presence's own size animation, skeletons, `swipe_pane` and `model_3d` keep the display rate.
+- An endless loop (`repeat: true` with no count, `_morph._repeat: true`) pauses while it is outside the viewport of any ancestor scrollable, limited or not, and continues where its elapsed time puts it when it comes back; it never restarts. Visibility is checked after frames the app draws anyway, so scrolling and layout changes both count and a paused loop costs no frames. One-shots, counted repeats and exits run to completion offscreen. The engine's `indexed_stack` does not hide its other children from this check.
+- Gate templates that use either key with `_requires: [motion_fps_v1]` and the server's app-version check: engines before 0.31.0 ignore `fps` but reject `_fps` as an unknown `_morph` key.
+- `_motion`, tween `_morph` and `ClockedTickerProviderStateMixin` read `TickerMode` (hidden tabs, offstage routes) through the app's `TickerModeSource`, a required `Sdui.initialize`/`Engine.initialize` argument since 0.31.0; a bare test mount without one does not pause them under `TickerMode(enabled: false)`.
+- In widget tests, `pumpAndSettle` returns between two steps of a limited loop (no frame is pending then); step time with `pump(duration)` instead.
 
 ### Parent-data widgets
 

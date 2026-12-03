@@ -1,0 +1,92 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+
+/// The scrollables above [context], nearest first.
+///
+/// Walks `Scrollable.maybeOf` upward from each found scrollable's own
+/// context, which sits just outside the `_ScrollableScope` it establishes
+/// for its descendants, so each step lands on the next ancestor scrollable.
+List<ScrollableState> findAncestorScrollables(BuildContext context) {
+  final result = <ScrollableState>[];
+  BuildContext? current = context;
+  for (var i = 0; i < 20; i++) {
+    final scrollable = Scrollable.maybeOf(current!);
+    if (scrollable == null) break;
+    result.add(scrollable);
+    current = scrollable.context;
+  }
+  return result;
+}
+
+/// The [scrollables] that [own] is drawn inside, all of them while [own] is
+/// not laid out yet.
+///
+/// Content an [OverlayPortal] shows in an [Overlay] has the page's scrollable
+/// above it as a widget, but is drawn outside its viewport, so that
+/// scrollable can neither hide it nor move it.
+List<ScrollableState> scrollablesDrawnAround(
+  RenderObject? own,
+  List<ScrollableState> scrollables,
+) {
+  if (own == null) return scrollables;
+  bool drawsInside(ScrollableState s) {
+    final scrollable = s.context.findRenderObject();
+    if (scrollable == null) return true;
+    for (RenderObject? r = own.parent; r != null; r = r.parent) {
+      if (identical(r, scrollable)) return true;
+    }
+    return false;
+  }
+
+  return [
+    for (final s in scrollables)
+      if (drawsInside(s)) s,
+  ];
+}
+
+/// True when [slot] has non-zero overlap with every viewport of
+/// [scrollables].
+///
+/// When a motion's first frame collapses the slot's box (a reveal starts at
+/// width or height 0, possibly inside other motions), the slot keeps its
+/// position and takes the size of the first sized box beneath it, so the
+/// frame's own clipping and offsets never decide visibility. A sliver slot is
+/// visible when its viewport lays it out as visible.
+bool isVisibleInViewports(
+  RenderObject? slot,
+  List<ScrollableState> scrollables,
+) {
+  if (slot is RenderSliver) return slot.geometry?.visible ?? false;
+  final box = slot as RenderBox?;
+  if (box == null || !box.attached || !box.hasSize) return false;
+  final size = box.size.isEmpty ? _contentSize(box) : box.size;
+  if (size == null) return false;
+  final rect = Offset.zero & size;
+  for (final s in scrollables) {
+    final viewport = s.context.findRenderObject() as RenderBox?;
+    if (viewport == null || !viewport.attached) return false;
+    final transformed = MatrixUtils.transformRect(
+      box.getTransformTo(viewport),
+      rect,
+    );
+    final viewportRect = Offset.zero & viewport.size;
+    if (!transformed.overlaps(viewportRect)) return false;
+  }
+  return true;
+}
+
+/// Size of the first laid-out, non-empty box below [root], depth first.
+Size? _contentSize(RenderObject root) {
+  Size? found;
+  void visit(RenderObject child) {
+    if (found != null) return;
+    if (child is RenderBox && child.hasSize && !child.size.isEmpty) {
+      found = child.size;
+      return;
+    }
+    child.visitChildren(visit);
+  }
+
+  root.visitChildren(visit);
+  return found;
+}

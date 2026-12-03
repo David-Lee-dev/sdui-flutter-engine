@@ -14,6 +14,7 @@ await Sdui.initialize(
   videoSource: videoSource,
   appStorage: appStorage,
   secureStorage: secureStorage,
+  tickerMode: tickerMode,
   preloadScreens: ['partner-detail'],
   presentation: const SduiPresentation(
     transitions: PageTransitionStyle(
@@ -208,6 +209,7 @@ Sdui.initialize(
   videoSource: videoSource,
   appStorage: appStorage,
   secureStorage: secureStorage,
+  tickerMode: tickerMode,
   transitions: const [AppFade()],
   presentation: const SduiPresentation(
     transitions: PageTransitionStyle(enabled: true, defaultType: 'app_fade'),

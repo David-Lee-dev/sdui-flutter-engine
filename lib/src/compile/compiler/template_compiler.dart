@@ -136,6 +136,10 @@ final class TemplateCompiler {
     'model_3d_tap_v1',
     // 0.30.0: the `animated_text` widget.
     'animated_text_v1',
+    // 0.31.0: `_motion` `fps` and `_morph._fps` frame limits. Declare-only:
+    // older engines ignore the `_motion` key and reject `_morph._fps` as an
+    // unknown key, so a template that needs the limit declares it.
+    'motion_fps_v1',
   };
 
   /// Builds the directive tree for a template root.
@@ -624,6 +628,7 @@ final class TemplateCompiler {
     '_reverse',
     '_spring',
     '_velocity',
+    '_fps',
   };
 
   /// `_morph` keys that configure the tween and so conflict with `_spring`.
@@ -729,6 +734,7 @@ final class TemplateCompiler {
       trigger: trigger,
       spring: spring,
       velocityAs: velocityAs,
+      fps: raw['_fps'],
       child: child,
       path: node.path,
     );

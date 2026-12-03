@@ -15,11 +15,14 @@ import 'package:sdui_engine/src/runtime/media/image_source_registry.dart';
 import 'package:sdui_engine/src/runtime/media/model_3d_source_registry.dart';
 import 'package:sdui_engine/src/runtime/media/video_source_registry.dart';
 import 'package:sdui_engine/src/runtime/motion/motion_factory.dart';
+import 'package:sdui_engine/src/runtime/motion/ticker_mode_source_registry.dart';
 import 'package:sdui_engine/src/runtime/transition/_base.dart';
 import 'package:sdui_engine/src/runtime/transition/transition_factory.dart';
 import 'package:sdui_engine/src/ir/model/page_transition.dart';
 import 'package:sdui_engine/src/runtime/util/function_registry.dart';
 import 'package:sdui_engine/src/runtime/widget/factory.dart';
+
+import '../support/test_ticker_mode_source.dart';
 
 class _ImageSource implements ImageSource {
   const _ImageSource();
@@ -128,6 +131,7 @@ void main() {
       ImageSourceRegistry.reset();
       VideoSourceRegistry.reset();
       Model3dSourceRegistry.reset();
+      TickerModeSourceRegistry.reset();
     });
 
     group('initialize', () {
@@ -140,6 +144,7 @@ void main() {
           model3dSource: source,
           appStorage: _AppStorage(),
           secureStorage: _SecureStorage(),
+          tickerMode: const TestTickerModeSource(),
         );
         await Future<void>.delayed(Duration.zero);
 
@@ -151,6 +156,24 @@ void main() {
         );
       });
 
+      test('tickerMode를 설치하고 부팅 뒤 바꾸지 못하게 얼린다 (R11)', () {
+        const source = TestTickerModeSource();
+        Engine.initialize(
+          networkClient: const _NetworkClient(),
+          imageSource: const _ImageSource(),
+          videoSource: const _VideoSource(),
+          appStorage: _AppStorage(),
+          secureStorage: _SecureStorage(),
+          tickerMode: source,
+        );
+
+        expect(TickerModeSourceRegistry.current, same(source));
+        expect(
+          () => TickerModeSourceRegistry.install(const TestTickerModeSource()),
+          throwsStateError,
+        );
+      });
+
       test('model3dSource가 없으면 model 위젯은 poster만 쓰도록 비워 둔다', () {
         Engine.initialize(
           networkClient: const _NetworkClient(),
@@ -158,6 +181,7 @@ void main() {
           videoSource: const _VideoSource(),
           appStorage: _AppStorage(),
           secureStorage: _SecureStorage(),
+          tickerMode: const TestTickerModeSource(),
         );
 
         expect(Model3dSourceRegistry.current, isNull);
@@ -170,6 +194,7 @@ void main() {
           videoSource: const _VideoSource(),
           appStorage: _AppStorage(),
           secureStorage: _SecureStorage(),
+          tickerMode: const TestTickerModeSource(),
           externalCommands: [_InjectedCommand()],
         );
 
@@ -183,6 +208,7 @@ void main() {
           videoSource: const _VideoSource(),
           appStorage: _AppStorage(),
           secureStorage: _SecureStorage(),
+          tickerMode: const TestTickerModeSource(),
           widgets: {
             'app_owned': EagerSpec(
               (context, props, children) => const SizedBox.shrink(),
@@ -202,6 +228,7 @@ void main() {
           videoSource: const _VideoSource(),
           appStorage: _AppStorage(),
           secureStorage: _SecureStorage(),
+          tickerMode: const TestTickerModeSource(),
           motions: [const _AppMotion()],
           functions: {'appUpper': (args) => '${args.first}'.toUpperCase()},
         );
@@ -217,6 +244,7 @@ void main() {
           videoSource: const _VideoSource(),
           appStorage: _AppStorage(),
           secureStorage: _SecureStorage(),
+          tickerMode: const TestTickerModeSource(),
           transitions: [const _AppTransition()],
         );
         expect(
@@ -233,6 +261,7 @@ void main() {
           videoSource: const _VideoSource(),
           appStorage: _AppStorage(),
           secureStorage: _SecureStorage(),
+          tickerMode: const TestTickerModeSource(),
           motions: [const _AppMotion()],
           functions: {'appUpper': (args) => args.first},
         );
@@ -251,6 +280,7 @@ void main() {
           videoSource: const _VideoSource(),
           appStorage: _AppStorage(),
           secureStorage: _SecureStorage(),
+          tickerMode: const TestTickerModeSource(),
         );
         boot();
         expect(boot, throwsStateError);

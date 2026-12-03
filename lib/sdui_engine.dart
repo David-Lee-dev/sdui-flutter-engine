@@ -35,6 +35,7 @@ export 'src/contract/telemetry_sink.dart'
     show TelemetryEvent, TelemetryReservation, TelemetrySink;
 export 'src/contract/video_source.dart'
     show SduiVideoController, VideoPlayback, VideoRequest, VideoSource;
+export 'src/contract/ticker_mode_source.dart' show TickerModeSource;
 export 'src/contract/model_3d_source.dart'
     show
         Model3dCamera,
@@ -69,6 +70,10 @@ export 'src/impl/noop_telemetry_sink.dart' show NoopTelemetrySink;
 
 // ── Extension points: services (commands), custom widgets, motions, functions
 export 'src/runtime/motion/_base.dart' show Motion, MotionParams, MotionPlan;
+// One ticker per State, paced on the shared motion clock (`tickerFps`),
+// paused offscreen (`pauseOffscreen`), with a per-slot `wantsTick` check.
+export 'src/runtime/motion/frame_clock.dart'
+    show ClockedTickerProviderStateMixin;
 export 'src/runtime/transition/_base.dart' show PageTransitionEffect;
 export 'src/contract/error_observer.dart'
     show SduiError, SduiErrorObserver, SduiErrorScope;

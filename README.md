@@ -14,6 +14,7 @@ void main() {
   Sdui.initialize(
     screenLoader: MyScreenLoader(),   // required — where templates come from
     apiClient: MyApiClient(),         // required — the data plane
+    tickerMode: const AppTickerModeSource(), // required — TickerMode on your Flutter SDK
   );
   runApp(MaterialApp.router(routerConfig: Sdui.router()));
 }
@@ -44,6 +45,7 @@ server URL baked in has NO default — it is required; the rest defaults.
 | `telemetry` | `TelemetrySink` | `NoopTelemetrySink` — observes nothing; runtime toggle via `Sdui.telemetryEnabled` |
 | `services` | `SduiService` | none — the ONLY extension channel: a service bundles the `ExternalCommand`s of one integration (ads SDK, support chat, clipboard, ...) with an `onRegister` setup hook. Drivers cannot be injected — every driver (`set`, `api`, `navigate`, `toast`, `modal`, `scroll`, `sys_haptic`, ...) is engine-owned and locked; `api` routes to the injected `ApiClient` |
 | `widgets` | `WidgetSpec` | app-owned widget types |
+| `tickerMode` | `TickerModeSource` | **required** — how animation tickers read `TickerMode`. The engine compiles with the app's Flutter SDK and that API differs between 3.38 and 3.50, so the app implements it for its SDK; the class doc has both versions (since 0.31.0) |
 
 `Sdui.router(routes: [...], loadingBuilder: ..., errorBuilder: ...)` composes
 app-owned routes (tab shells, pre-warmed screens, custom transitions) in front

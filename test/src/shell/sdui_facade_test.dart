@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sdui_engine/src/runtime/motion/ticker_mode_source_registry.dart';
 import 'package:sdui_engine/testing.dart';
+
+import '../../support/test_ticker_mode_source.dart';
 
 final class _FakeImageSource implements ImageSource {
   @override
@@ -96,8 +99,10 @@ void main() {
           videoSource: _FakeVideoSource(),
           appStorage: _FakeAppStorage(),
           secureStorage: _FakeSecureStorage(),
+          tickerMode: const TestTickerModeSource(),
         );
         expect(Sdui.screenLoader, same(loader));
+        expect(TickerModeSourceRegistry.current, isA<TestTickerModeSource>());
         // Default system drivers and the api command register automatically.
         expect(DriverRegistry.knows('sys_haptic'), isTrue);
         expect(DriverRegistry.knows('net'), isTrue);
@@ -115,6 +120,7 @@ void main() {
           videoSource: _FakeVideoSource(),
           appStorage: _FakeAppStorage(),
           secureStorage: _FakeSecureStorage(),
+          tickerMode: const TestTickerModeSource(),
           transitions: [_FacadeTransition()],
         );
         expect(Engine.catalog!.transitions, contains('facade_transition'));
@@ -131,6 +137,7 @@ void main() {
           videoSource: _FakeVideoSource(),
           appStorage: _FakeAppStorage(),
           secureStorage: _FakeSecureStorage(),
+          tickerMode: const TestTickerModeSource(),
           services: [service],
         );
         expect(service.registered, 1);
@@ -161,6 +168,7 @@ void main() {
           videoSource: _FakeVideoSource(),
           appStorage: _FakeAppStorage(),
           secureStorage: _FakeSecureStorage(),
+          tickerMode: const TestTickerModeSource(),
         );
 
         final router = Sdui.router(initialLocation: '/screens/home?tab=a');
@@ -183,6 +191,7 @@ void main() {
           videoSource: _FakeVideoSource(),
           appStorage: _FakeAppStorage(),
           secureStorage: _FakeSecureStorage(),
+          tickerMode: const TestTickerModeSource(),
         );
         final router = Sdui.router(
           initialLocation: '/native',

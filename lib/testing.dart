@@ -22,6 +22,7 @@ import 'src/runtime/media/model_3d_source_registry.dart';
 import 'src/runtime/media/shader_registry.dart';
 import 'src/runtime/media/video_source_registry.dart';
 import 'src/runtime/motion/motion_factory.dart';
+import 'src/runtime/motion/ticker_mode_source_registry.dart';
 import 'src/runtime/transition/transition_factory.dart';
 import 'src/runtime/telemetry/telemetry.dart';
 import 'src/runtime/util/function_registry.dart';
@@ -61,5 +62,6 @@ void resetEngineForTest() {
   ImageSourceRegistry.reset();
   VideoSourceRegistry.reset();
   Model3dSourceRegistry.reset();
+  TickerModeSourceRegistry.reset();
   ShaderRegistry.reset();
 }

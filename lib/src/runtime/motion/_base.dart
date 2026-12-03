@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../util/engine_curve.dart';
 import '../util/props_resolver.dart';
+import 'frame_clock.dart';
 
 /// Reads typed motion options while replacing malformed dynamic input with safe defaults.
 ///
@@ -82,6 +83,7 @@ class MotionPlan {
     this.trigger,
     this.startAtMount = false,
     this.exitDelay = Duration.zero,
+    this.fps,
   });
 
   final Duration duration;
@@ -112,11 +114,15 @@ class MotionPlan {
   /// entrance ignores it, as the exit run ignores [delay].
   final Duration exitDelay;
 
+  /// The frame limit (`fps`): one of 10, 12, 15, 20, 30, 60 or 120 (the
+  /// display rate); `null` runs at the display rate.
+  final int? fps;
+
   /// Builds the common one-shot or repeating plan options from [p].
   ///
   /// A spring curve name without a `duration` runs for its settle time.
   /// `repeat` is `true` (forever) or a leg count in 1..1000; anything else
-  /// takes [repeat].
+  /// takes [repeat]. An unsupported `fps` runs at the display rate.
   factory MotionPlan.from(
     MotionParams p, {
     Duration duration = const Duration(milliseconds: 300),
@@ -138,6 +144,7 @@ class MotionPlan {
       trigger: p.raw('trigger'),
       startAtMount: p.text('start') == 'mount',
       exitDelay: p.duration('exit_delay', Duration.zero),
+      fps: frameLimitOf(p.raw('fps')),
     );
   }
 

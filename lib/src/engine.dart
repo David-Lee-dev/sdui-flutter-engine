@@ -7,6 +7,7 @@ import 'contract/app_storage.dart';
 import 'contract/secure_storage.dart';
 import 'contract/telemetry_sink.dart';
 import 'contract/model_3d_source.dart';
+import 'contract/ticker_mode_source.dart';
 import 'contract/video_source.dart';
 import 'runtime/driver/app_storage_driver.dart';
 import 'runtime/driver/secure_storage_driver.dart';
@@ -20,6 +21,7 @@ import 'package:sdui_engine/src/compile/schema/language_catalog.dart';
 import 'package:sdui_engine/src/compile/schema/widget_schema_registry.dart';
 import 'runtime/motion/composite/presets.dart';
 import 'runtime/motion/motion_factory.dart';
+import 'runtime/motion/ticker_mode_source_registry.dart';
 import 'runtime/transition/_base.dart';
 import 'runtime/transition/transition_factory.dart';
 import 'runtime/util/function_registry.dart';
@@ -50,6 +52,8 @@ final class Engine {
   /// through [externalCommands]/services, custom [widgets], [motions], and
   /// [functions], never by registering drivers.
   ///
+  /// @param tickerMode The host's [TickerModeSource]: how the engine's paced
+  ///   motion tickers read `TickerMode` with the host's Flutter SDK.
   /// @param telemetry Optional app-owned telemetry delivery boundary.
   /// @param model3dSource Optional 3D renderer for the `model_3d` widget; without
   ///   one, `model_3d` renders its poster only. Its [Model3dSource.warmUp] runs in
@@ -66,6 +70,7 @@ final class Engine {
     Model3dSource? model3dSource,
     required AppStorage appStorage,
     required SecureStorage secureStorage,
+    required TickerModeSource tickerMode,
     List<ExternalCommand> externalCommands = const [],
     TelemetrySink? telemetry,
     Map<String, WidgetSpec> widgets = const {},
@@ -95,6 +100,7 @@ final class Engine {
     ImageSourceRegistry.install(imageSource);
     VideoSourceRegistry.install(videoSource);
     if (model3dSource != null) Model3dSourceRegistry.install(model3dSource);
+    TickerModeSourceRegistry.install(tickerMode);
     DriverRegistry.installEngineOwned(
       NetDriver(client: networkClient, protocols: networkProtocols),
     );

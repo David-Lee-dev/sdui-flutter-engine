@@ -1,5 +1,72 @@
 # Changelog
 
+## 0.31.0 (unreleased)
+
+- **BREAKING:** `Sdui.initialize` and `Engine.initialize` take a new
+  required `tickerMode: TickerModeSource`. The engine compiles with the
+  app's Flutter SDK and reading `TickerMode` differs between 3.38 and 3.50,
+  so the app implements this contract for its SDK; the engine ships none.
+  `_motion`, tween `_morph` and `ClockedTickerProviderStateMixin` read
+  `TickerMode` only through it (a bare test mount without it does not pause
+  them under `TickerMode(enabled: false)`).
+
+  Flutter 3.38:
+
+  ```dart
+  final class AppTickerModeSource implements TickerModeSource {
+    const AppTickerModeSource();
+
+    @override
+    ValueListenable<Object> notifierOf(BuildContext context) =>
+        TickerMode.getNotifier(context);
+
+    @override
+    bool apply(Object mode, Ticker ticker) => mode as bool;
+  }
+  ```
+
+  Flutter 3.50+:
+
+  ```dart
+  final class AppTickerModeSource implements TickerModeSource {
+    const AppTickerModeSource();
+
+    @override
+    ValueListenable<Object> notifierOf(BuildContext context) =>
+        TickerMode.getValuesNotifier(context);
+
+    @override
+    bool apply(Object mode, Ticker ticker) {
+      final values = mode as TickerModeData;
+      ticker.forceFrames = values.forceFrames;
+      return values.enabled;
+    }
+  }
+  ```
+
+  Pass it as `tickerMode: const AppTickerModeSource()`.
+- Frame limits for template animations: `_motion` entries take `fps` and
+  tween `_morph`s take `_fps` — 10, 12, 15, 20, 30, 60 or 120 (the display
+  rate). Limited animations ask for frames on one shared clock, so the ones
+  due together share a frame and the screen draws at most at the highest
+  active limit; progress still follows vsync time, so durations, curves,
+  repeats, exits and the start gate are unchanged. Without the key every
+  animation runs at the display rate as before. An unsupported value runs
+  at the display rate, `_fps` under `_spring` is ignored, and an endless
+  loop without a limit is noted — each as a debug log line. Declare-only
+  feature `motion_fps_v1` (older engines reject `_morph._fps`).
+- Endless loops (`repeat: true` with no count, `_morph._repeat: true`) pause
+  while outside every ancestor scrollable's viewport and continue at their
+  elapsed-time phase when back in view; one-shots, counted repeats and exits
+  still finish offscreen.
+- A counted or pausing `_motion` repeat whose leg is seen ending late
+  shortens the following `repeat_delay` by that overshoot, keeping the
+  loop's period.
+- New `ClockedTickerProviderStateMixin`: a single-ticker provider like
+  `SingleTickerProviderStateMixin` with `tickerFps`, `pauseOffscreen` and an
+  overridable `wantsTick` slot check, for app widgets that animate on the
+  same clock.
+
 ## 0.30.0
 
 - New `animated_text` widget: `text` / `rich_text` content with a per-unit

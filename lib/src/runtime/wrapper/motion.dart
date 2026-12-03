@@ -1,12 +1,13 @@
 import 'dart:async';
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../log/engine_log.dart';
 import '../motion/_base.dart';
+import '../motion/frame_clock.dart';
 import 'presence.dart';
+import 'viewport_visibility.dart';
 
 /// Owns the controller and lifecycle that turn a declarative [MotionPlan] into frames.
 ///
@@ -51,7 +52,7 @@ class MotionWrapper extends StatefulWidget {
 }
 
 class _MotionWrapperState extends State<MotionWrapper>
-    with SingleTickerProviderStateMixin
+    with ClockedTickerProviderStateMixin
     implements PresenceMember {
   late final AnimationController _controller;
   Timer? _delayTimer;
@@ -103,6 +104,14 @@ class _MotionWrapperState extends State<MotionWrapper>
   int _legIndex = 0;
   bool _legBackwards = false;
 
+  /// Whether the current run is the entrance; an exit or a cancelled exit
+  /// is a one-shot.
+  bool _entrance = true;
+
+  /// Elapsed time the ticker reported last, so a repeat leg that ends on a
+  /// late (paced) tick knows its overshoot.
+  Duration _tickElapsed = Duration.zero;
+
   /// Whether [MotionWrapper.child] sits in a [RepaintBoundary], fixed at
   /// mount so the child's subtree is never reparented.
   late final bool _isolate;
@@ -138,8 +147,45 @@ class _MotionWrapperState extends State<MotionWrapper>
       _turnOff('repeat needs a positive duration');
       return null;
     }
+    _noteFrameLimit(plan);
     return plan;
   }
+
+  /// Debug-logs an unsupported `fps` and an endless loop without one; the
+  /// layer runs at the display rate either way.
+  void _noteFrameLimit(MotionPlan plan) {
+    final raw = widget.params.raw('fps');
+    final path = widget.path ?? widget.motion.type;
+    final name = '_motion "${widget.motion.type}"';
+    if (raw != null && plan.fps == null) {
+      EngineLog.widget.framing(
+        this,
+        path,
+        '$name "fps" $raw is not one of ${frameLimits.join(", ")}; '
+        'it runs at the display rate',
+      );
+    } else if (raw == null && plan.repeat && plan.repeatCount == null) {
+      EngineLog.widget.framing(
+        this,
+        path,
+        '$name repeats endlessly with no frame limit; set "fps" to limit it',
+      );
+    }
+  }
+
+  /// Paces the ticker to the plan's `fps`; an endless entrance loop also
+  /// pauses while out of view.
+  void _applyPolicy({required bool entrance}) {
+    _entrance = entrance;
+    tickerFps = _plan.fps;
+    pauseOffscreen = entrance && _plan.repeat && _plan.repeatCount == null;
+  }
+
+  @override
+  Ticker createTicker(TickerCallback onTick) => super.createTicker((elapsed) {
+    _tickElapsed = elapsed;
+    onTick(elapsed);
+  });
 
   void _turnOff(String reason) {
     _off = true;
@@ -172,7 +218,7 @@ class _MotionWrapperState extends State<MotionWrapper>
     }
     if (_gatePassed) return;
     _removeListeners();
-    _scrollables = _findAncestorScrollables(context);
+    _scrollables = findAncestorScrollables(context);
     _lastPixels.clear();
     _lastScrolling.clear();
     if (_scrollables.isEmpty || _plan.startAtMount) {
@@ -190,21 +236,6 @@ class _MotionWrapperState extends State<MotionWrapper>
       _initialCheckDone = true;
       _scheduleCheck();
     }
-  }
-
-  /// Walks `Scrollable.maybeOf` upward from each found scrollable's own
-  /// context, which sits just outside the `_ScrollableScope` it establishes
-  /// for its descendants, so each step lands on the next ancestor scrollable.
-  List<ScrollableState> _findAncestorScrollables(BuildContext context) {
-    final result = <ScrollableState>[];
-    BuildContext? current = context;
-    for (var i = 0; i < 20; i++) {
-      final scrollable = Scrollable.maybeOf(current!);
-      if (scrollable == null) break;
-      result.add(scrollable);
-      current = scrollable.context;
-    }
-    return result;
   }
 
   void _removeListeners() {
@@ -253,86 +284,29 @@ class _MotionWrapperState extends State<MotionWrapper>
       _scheduleCheck();
       return;
     }
-    if (_isVisible()) _passGate();
+    if (isVisibleInViewports(context.findRenderObject(), _scrollables)) {
+      _passGate();
+    }
     // Settled but not visible: stop checking and wait for the next
     // position notification, at zero cost while idle.
   }
 
-  /// Stops watching the ancestor scrollables this motion is not drawn inside:
-  /// content an [OverlayPortal] shows in an [Overlay] has the page's
-  /// scrollable above it as a widget, but is drawn outside its viewport, so
-  /// that scrollable can neither hide it nor move it.
+  /// Stops watching the ancestor scrollables this motion is not drawn inside
+  /// (see [scrollablesDrawnAround]).
   void _dropForeignScrollables() {
-    final own = context.findRenderObject();
-    if (own == null) return;
-    bool drawsInside(ScrollableState s) {
-      final scrollable = s.context.findRenderObject();
-      if (scrollable == null) return true;
-      for (RenderObject? r = own.parent; r != null; r = r.parent) {
-        if (identical(r, scrollable)) return true;
-      }
-      return false;
-    }
-
-    final foreign = [
-      for (final s in _scrollables)
-        if (!drawsInside(s)) s,
-    ];
-    if (foreign.isEmpty) return;
-    for (final s in foreign) {
+    final kept = scrollablesDrawnAround(
+      context.findRenderObject(),
+      _scrollables,
+    );
+    if (kept.length == _scrollables.length) return;
+    for (final s in _scrollables) {
+      if (kept.contains(s)) continue;
       final listener = _positionListeners.remove(s.position);
       if (listener == null) continue;
       s.position.removeListener(listener);
       s.position.isScrollingNotifier.removeListener(listener);
     }
-    _scrollables = [
-      for (final s in _scrollables)
-        if (!foreign.contains(s)) s,
-    ];
-  }
-
-  /// True when the slot this motion occupies has non-zero overlap with every
-  /// ancestor scrollable's viewport. The slot is this widget's own box; when a
-  /// motion's first frame collapses that box (a reveal starts at width or
-  /// height 0, possibly inside other motions), the slot keeps this widget's
-  /// position and takes the size of the first sized box beneath it, so the
-  /// frame's own clipping and offsets never decide visibility. A sliver slot
-  /// is visible when its viewport lays it out as visible.
-  bool _isVisible() {
-    final slot = context.findRenderObject();
-    if (slot is RenderSliver) return slot.geometry?.visible ?? false;
-    final box = slot as RenderBox?;
-    if (box == null || !box.attached || !box.hasSize) return false;
-    final size = box.size.isEmpty ? _contentSize(box) : box.size;
-    if (size == null) return false;
-    final rect = Offset.zero & size;
-    for (final s in _scrollables) {
-      final viewport = s.context.findRenderObject() as RenderBox?;
-      if (viewport == null || !viewport.attached) return false;
-      final transformed = MatrixUtils.transformRect(
-        box.getTransformTo(viewport),
-        rect,
-      );
-      final viewportRect = Offset.zero & viewport.size;
-      if (!transformed.overlaps(viewportRect)) return false;
-    }
-    return true;
-  }
-
-  /// Size of the first laid-out, non-empty box below [root], depth first.
-  static Size? _contentSize(RenderObject root) {
-    Size? found;
-    void visit(RenderObject child) {
-      if (found != null) return;
-      if (child is RenderBox && child.hasSize && !child.size.isEmpty) {
-        found = child.size;
-        return;
-      }
-      child.visitChildren(visit);
-    }
-
-    root.visitChildren(visit);
-    return found;
+    _scrollables = kept;
   }
 
   void _passGate() {
@@ -362,6 +336,7 @@ class _MotionWrapperState extends State<MotionWrapper>
     _delayTimer?.cancel();
     final generation = ++_generation;
     if (_off || _reduce) return;
+    _applyPolicy(entrance: true);
     void go() {
       if (!mounted) return;
       final plan = _plan;
@@ -393,7 +368,9 @@ class _MotionWrapperState extends State<MotionWrapper>
 
   /// Starts the next repeat leg, after `repeatDelay`, when the current one
   /// ends, until `repeatCount` legs ran. Restarting from inside the status
-  /// notification keeps the next leg on the same frame.
+  /// notification keeps the next leg on the same frame. A leg seen ending on
+  /// a late (paced) tick shortens the pause by its overshoot, so the loop
+  /// keeps its period.
   void _onStatus(AnimationStatus status) {
     final generation = _generation;
     if (_legRun != generation || _off) return;
@@ -407,7 +384,10 @@ class _MotionWrapperState extends State<MotionWrapper>
       _legRun = null;
       return;
     }
-    final pause = _plan.repeatDelay;
+    final overshoot = _tickElapsed - _controller.duration!;
+    final pause =
+        _plan.repeatDelay -
+        (overshoot > Duration.zero ? overshoot : Duration.zero);
     if (pause <= Duration.zero) {
       _leg(next);
       return;
@@ -426,6 +406,7 @@ class _MotionWrapperState extends State<MotionWrapper>
     _plan = next;
 
     if (next.duration != prev.duration) _controller.duration = next.duration;
+    _applyPolicy(entrance: _entrance);
 
     if (next.trigger != prev.trigger) {
       // A trigger change always restarts immediately, bypassing the gate.
@@ -455,6 +436,7 @@ class _MotionWrapperState extends State<MotionWrapper>
     _delayTimer?.cancel();
     final generation = ++_generation;
     _legRun = null;
+    _applyPolicy(entrance: false);
     final from = _controller.value;
     if (from <= 0) return Duration.zero;
     final wait = _plan.exitDelay;
@@ -475,6 +457,7 @@ class _MotionWrapperState extends State<MotionWrapper>
   void cancelExit({bool animate = true}) {
     if (widget.phase == MotionPhase.enter || _off || _reduce) return;
     _generation++;
+    _applyPolicy(entrance: false);
     animate ? _controller.forward() : _controller.value = 1;
   }
 

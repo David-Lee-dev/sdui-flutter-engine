@@ -101,6 +101,7 @@ Rules:
 | `_repeat` | bool | `false` |
 | `_reverse` | bool | `false` |
 | `_spring` | preset name or literal `{stiffness, damping_ratio, mass}` | none (tween) |
+| `_fps` | `10`, `12`, `15`, `20`, `30`, `60` or `120` — tween frame limit, see [Frame limit](motion.md#frame-limit) (since 0.31.0) | display rate |
 
 ```yaml
 _type: opacity

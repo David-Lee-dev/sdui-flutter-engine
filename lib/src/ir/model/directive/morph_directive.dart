@@ -21,6 +21,7 @@ final class MorphDirective extends Directive {
     this.trigger,
     this.spring,
     this.velocityAs,
+    this.fps,
   });
 
   final Expression to;
@@ -41,6 +42,10 @@ final class MorphDirective extends Directive {
 
   /// Name of the velocity variable (`_to` units per second), if declared.
   final String? velocityAs;
+
+  /// The `_fps` frame limit as written; the runtime runs a supported value
+  /// and anything else at the display rate. `null` is the display rate.
+  final Object? fps;
   final Directive child;
   final String path;
 

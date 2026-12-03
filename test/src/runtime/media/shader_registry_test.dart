@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sdui_engine/src/runtime/media/shader_registry.dart';
 import 'package:sdui_engine/testing.dart';
 
+import '../../../support/test_ticker_mode_source.dart';
+
 final class _ImageSource implements ImageSource {
   @override
   ImageResult resolve(ImageRequest request) => const NoImage();
@@ -86,6 +88,7 @@ void main() {
         videoSource: _VideoSource(),
         appStorage: _AppStorage(),
         secureStorage: _SecureStorage(),
+        tickerMode: const TestTickerModeSource(),
       );
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 200)),
@@ -101,6 +104,7 @@ void main() {
         videoSource: _VideoSource(),
         appStorage: _AppStorage(),
         secureStorage: _SecureStorage(),
+        tickerMode: const TestTickerModeSource(),
       );
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 200)),
@@ -117,6 +121,7 @@ void main() {
         videoSource: _VideoSource(),
         appStorage: _AppStorage(),
         secureStorage: _SecureStorage(),
+        tickerMode: const TestTickerModeSource(),
       );
       final started = ShaderRegistry.warmUp();
       await tester.runAsync(() => started);

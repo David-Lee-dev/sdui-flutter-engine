@@ -138,15 +138,17 @@ void main() {
       await tester.pumpWidget(
         _fade({'repeat': 3, 'reverse': true, 'repeat_delay': 20}),
       );
+      // The first leg is seen ending at 110 ms, 10 ms late: the pause is
+      // shortened by that overshoot, so the second leg starts at 120 ms.
       await _advance(tester, 110);
       expect(_opacity(tester), 1.0);
-      await _advance(tester, 20);
+      await _advance(tester, 10);
       expect(_opacity(tester), 1.0);
-      await _advance(tester, 60);
-      expect(_opacity(tester), closeTo(0.4, _frame));
-      await _advance(tester, 60);
+      await _advance(tester, 70);
+      expect(_opacity(tester), closeTo(0.3, _frame));
+      await _advance(tester, 40);
       expect(_opacity(tester), 0.0);
-      await _advance(tester, 120);
+      await _advance(tester, 130);
       expect(_opacity(tester), 1.0);
       await _advance(tester, 200);
       expect(_opacity(tester), 1.0);

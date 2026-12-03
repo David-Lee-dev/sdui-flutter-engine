@@ -13,6 +13,7 @@ import '../contract/app_storage.dart';
 import '../contract/screen_loader.dart';
 import '../contract/secure_storage.dart';
 import '../contract/telemetry_sink.dart';
+import '../contract/ticker_mode_source.dart';
 import '../contract/video_source.dart';
 import '../runtime/motion/_base.dart';
 import '../runtime/transition/_base.dart';
@@ -75,6 +76,10 @@ final class Sdui {
   /// [ExternalCommand]s): each command `type` becomes a template-callable
   /// `{ _type: ... }` and the engine routes to it knowing nothing else.
   ///
+  /// [tickerMode] is the host's [TickerModeSource]: how paced motion tickers
+  /// read `TickerMode` with the host's Flutter SDK (see its doc for 3.38 and
+  /// 3.50 implementations).
+  ///
   /// [model3dSource] is optional: it renders the `model_3d` widget's 3D surface,
   /// and without it `model_3d` shows its poster only. Its warm-up runs in the
   /// background after boot.
@@ -96,6 +101,7 @@ final class Sdui {
     Model3dSource? model3dSource,
     required AppStorage appStorage,
     required SecureStorage secureStorage,
+    required TickerModeSource tickerMode,
     List<SduiService> services = const [],
     TelemetrySink? telemetry,
     Map<String, WidgetSpec> widgets = const {},
@@ -127,6 +133,7 @@ final class Sdui {
       model3dSource: model3dSource,
       appStorage: appStorage,
       secureStorage: secureStorage,
+      tickerMode: tickerMode,
       networkClient: networkClient,
       networkProtocols: networkProtocols,
       externalCommands: [for (final service in services) ...service.commands],

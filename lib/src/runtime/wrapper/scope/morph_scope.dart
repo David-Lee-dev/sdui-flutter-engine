@@ -8,6 +8,7 @@ import 'package:sdui_engine/src/ir/model/directive/_base.dart';
 import 'package:sdui_engine/src/ir/expression.dart';
 import '../../interpreter/expression_evaluator.dart';
 import '../../log/engine_log.dart';
+import '../../motion/frame_clock.dart';
 import '../../util/engine_curve.dart';
 import '../../util/engine_spring.dart';
 import 'scope.dart';
@@ -15,6 +16,7 @@ import 'scope.dart';
 /// Exposes an animated numeric value as a reactive environment entry.
 ///
 /// Reduced motion (`MediaQuery.disableAnimations`) jumps to every target.
+/// `_fps` paces the tween; a `_repeat` loop pauses while out of view.
 class MorphScope extends StatefulWidget {
   const MorphScope({super.key, required this.directive, required this.child});
 
@@ -26,7 +28,7 @@ class MorphScope extends StatefulWidget {
 }
 
 class _MorphScopeState extends State<MorphScope>
-    with SingleTickerProviderStateMixin {
+    with ClockedTickerProviderStateMixin {
   late final AnimationController _controller;
   late Curve _curve;
 
@@ -62,6 +64,28 @@ class _MorphScopeState extends State<MorphScope>
     if (identical(old, d)) return;
     _rebind(_parent);
     _retarget(force: !old.sameTiming(d));
+    _applyPolicy();
+  }
+
+  /// Paces the ticker to `_fps` (a change applies to the running loop); a
+  /// `_repeat` loop also pauses while out of view.
+  void _applyPolicy() {
+    tickerFps = frameLimitOf(d.fps);
+    pauseOffscreen = d.repeat;
+    if (d.fps != null && tickerFps == null) {
+      EngineLog.widget.framing(
+        this,
+        d.path,
+        '_morph "_fps" ${d.fps} is not one of ${frameLimits.join(", ")}; '
+        'it runs at the display rate',
+      );
+    } else if (d.fps == null && d.repeat) {
+      EngineLog.widget.framing(
+        this,
+        d.path,
+        '_morph repeats endlessly with no frame limit; set "_fps" to limit it',
+      );
+    }
   }
 
   @override
@@ -156,6 +180,7 @@ class _MorphScopeState extends State<MorphScope>
 
   void _run(double? from, double? to, {bool delayed = false}) {
     _delayTimer?.cancel();
+    _applyPolicy();
     _start = _reduceMotion ? to : from;
     _target = to;
     _controller.reset();
@@ -244,6 +269,14 @@ class _SpringMorphScopeState extends State<SpringMorphScope>
   void initState() {
     super.initState();
     _controller = AnimationController.unbounded(vsync: this);
+    if (d.fps != null) {
+      EngineLog.widget.framing(
+        this,
+        d.path,
+        '_morph "_fps" is ignored under "_spring", which runs at the display '
+        'rate',
+      );
+    }
   }
 
   /// A replaced template is reconciled in place like the tween: resubscribe,

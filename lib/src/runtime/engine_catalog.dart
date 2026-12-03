@@ -6,6 +6,7 @@ import 'media/image_source_registry.dart';
 import 'media/model_3d_source_registry.dart';
 import 'media/video_source_registry.dart';
 import 'motion/motion_factory.dart';
+import 'motion/ticker_mode_source_registry.dart';
 import 'transition/transition_factory.dart';
 import 'util/function_registry.dart';
 import 'widget/factory.dart';
@@ -29,5 +30,6 @@ final class EngineCatalog {
     ImageSourceRegistry.freeze();
     VideoSourceRegistry.freeze();
     Model3dSourceRegistry.freeze();
+    TickerModeSourceRegistry.freeze();
   }
 }

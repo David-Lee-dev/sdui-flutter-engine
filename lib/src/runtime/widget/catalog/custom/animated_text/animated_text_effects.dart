@@ -158,6 +158,7 @@ abstract class TextMotion extends Motion {
       trigger: s.trigger,
       startAtMount: s.startAtMount,
       exitDelay: s.exitDelay,
+      fps: s.fps,
     );
   }
 

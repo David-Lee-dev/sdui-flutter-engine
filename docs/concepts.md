@@ -40,6 +40,7 @@ A bare `EngineRunner` mount before initialization no longer degrades validation:
 | Parameter | Purpose |
 | --- | --- |
 | `services` / `externalCommands` | Register app-owned command types. |
+| `tickerMode` (required) | Install the app's `TickerModeSource`: how the engine's animation tickers read `TickerMode` on the app's Flutter SDK (the API differs between 3.38 and 3.50, so the engine ships no implementation; the class doc has one for each). Since 0.31.0. A bare test mount without it does not pause those tickers under `TickerMode(enabled: false)`. |
 | `widgets` | Register app-owned widget specifications by template `_type`. |
 | `motions` | Register [`Motion`](motion.md#custom-motion-atoms) implementations by their `type`. |
 | `functions` | Register [expression functions](expressions.md#application-functions) by call name. |
@@ -64,7 +65,7 @@ Source under `lib/src` splits app-facing configuration into three roles, disting
 
 | Layer | Contains | Contains no policy decisions | Examples |
 | --- | --- | --- | --- |
-| `contract/` | Shapes — abstract seams and their carrier/signal types. | Required | `ScreenLoader`, `NetworkClient`, `ImageSource`, `VideoSource`, `AppStorage`, `SecureStorage` (required at `Sdui.initialize`); `TelemetrySink`, `TapFeedback` (optional, package defaults exist); `ExternalCommand` (the shared protocol app services implement). |
+| `contract/` | Shapes — abstract seams and their carrier/signal types. | Required | `ScreenLoader`, `NetworkClient`, `ImageSource`, `VideoSource`, `AppStorage`, `SecureStorage`, `TickerModeSource` (required at `Sdui.initialize`); `TelemetrySink`, `TapFeedback` (optional, package defaults exist); `ExternalCommand` (the shared protocol app services implement). |
 | `impl/` | Decisions — the package's own implementation of an optional contract. | No — this is where the decision lives | `NoopTelemetrySink`, `InkTapFeedback`. |
 | `presentation/` | Values — static configuration with no behavior of its own. | Yes | `SduiPresentation`, `ModalStyle`, `SduiTypography`, `SduiScaling`. |
 

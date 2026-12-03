@@ -9,6 +9,8 @@ import 'package:sdui_engine/src/runtime/transition/transition_origin.dart';
 import 'package:sdui_engine/src/shell/go_router_navigate.dart';
 import 'package:sdui_engine/src/shell/sdui_state.dart';
 
+import '../../support/test_ticker_mode_source.dart';
+
 LoadedScreen _screen(String value, {Object? transition}) => (
   template: {'_type': 'text', 'value': value, '_transition': ?transition},
   modals: const {},
@@ -122,6 +124,7 @@ Future<void> _init(
   videoSource: _VideoSource(),
   appStorage: _AppStorage(),
   secureStorage: _SecureStorage(),
+  tickerMode: const TestTickerModeSource(),
   preloadScreens: preload,
   errorObserver: errors,
   telemetry: telemetry,
