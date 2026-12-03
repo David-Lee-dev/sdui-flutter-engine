@@ -317,7 +317,7 @@ void main() {
           for (var i = 0; i < 2; i++) {
             final opacity = tester.widget<Opacity>(
               find
-                  .ancestor(of: images.at(i), matching: find.byWidgetPredicate((w) => w is Opacity))
+                  .ancestor(of: images.at(i), matching: find.byType(Opacity))
                   .first,
             );
             expect(opacity.opacity, closeTo(i == 0 ? 1 - t : t, 1e-6));
@@ -355,7 +355,7 @@ void main() {
         find
             .ancestor(
               of: find.byKey(_content),
-              matching: find.byWidgetPredicate((w) => w is FadeTransition),
+              matching: find.byType(FadeTransition),
             )
             .first,
       );
@@ -378,13 +378,13 @@ void main() {
       final reveal = find
           .ancestor(
             of: find.byKey(_content),
-            matching: find.byWidgetPredicate((w) => w is AnimatedOpacity),
+            matching: find.byType(AnimatedOpacity),
           )
           .first;
       final pageFade = find
           .ancestor(
             of: find.byKey(_content),
-            matching: find.byWidgetPredicate((w) => w is FadeTransition),
+            matching: find.byType(FadeTransition),
           )
           .first;
       expect(tester.widget<AnimatedOpacity>(reveal).opacity, 0);
@@ -399,7 +399,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
       final rendered = tester.renderObject<RenderAnimatedOpacity>(
         find
-            .descendant(of: reveal, matching: find.byWidgetPredicate((w) => w is FadeTransition))
+            .descendant(of: reveal, matching: find.byType(FadeTransition))
             .first,
       );
       // Inspect the reveal's generated FadeTransition separately from the page fade.
@@ -515,7 +515,7 @@ void main() {
           find
               .ancestor(
                 of: find.byKey(_content),
-                matching: find.byWidgetPredicate((w) => w is AnimatedOpacity),
+                matching: find.byType(AnimatedOpacity),
               )
               .first,
         );
@@ -525,7 +525,7 @@ void main() {
           find
               .ancestor(
                 of: find.byKey(_content),
-                matching: find.byWidgetPredicate((w) => w is FadeTransition),
+                matching: find.byType(FadeTransition),
               )
               .first,
         );
@@ -539,7 +539,7 @@ void main() {
                 find
                     .ancestor(
                       of: find.byKey(_content),
-                      matching: find.byWidgetPredicate((w) => w is AnimatedOpacity),
+                      matching: find.byType(AnimatedOpacity),
                     )
                     .first,
               )
@@ -567,7 +567,7 @@ void main() {
             find
                 .ancestor(
                   of: find.byKey(_content),
-                  matching: find.byWidgetPredicate((w) => w is AnimatedOpacity),
+                  matching: find.byType(AnimatedOpacity),
                 )
                 .first,
           )

@@ -1,8 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
-import '../widget/util/settled_opacity.dart';
-
 const _fadeDuration = Duration(milliseconds: 275);
 
 /// Builds a themed shimmer box when both image dimensions are known.
@@ -64,9 +62,6 @@ class _LoadingImageTransitionState extends State<_LoadingImageTransition> {
     duration: _fadeDuration,
     switchInCurve: Curves.easeOut,
     switchOutCurve: Curves.easeOut,
-    // AnimatedSwitcher's default fade, minus the layer it keeps at rest.
-    transitionBuilder: (child, animation) =>
-        SettledFadeTransition(opacity: animation, child: child),
     // The default layout loosens the parent's constraints, so an image in a
     // fixed slot would size to its own aspect ratio and `fit` could not fill
     // the slot. Passing them through keeps a pending image laid out like a
@@ -91,7 +86,7 @@ Widget fadeInImageFrame(
   bool wasSynchronouslyLoaded,
 ) {
   if (wasSynchronouslyLoaded) return child;
-  return SettledAnimatedOpacity(
+  return AnimatedOpacity(
     opacity: frame == null ? 0 : 1,
     duration: _fadeDuration,
     curve: Curves.easeOut,

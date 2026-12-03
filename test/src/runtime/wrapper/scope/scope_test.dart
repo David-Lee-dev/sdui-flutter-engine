@@ -557,10 +557,8 @@ void main() {
                 '_action': {
                   'load': {'_type': 'set', 'local': 0},
                 },
-                // Isolated because it has an `interval` hook (layer
-                // lightening L6); the long period never fires in the test.
                 '_lifecycle': [
-                  {'on': 'interval', 'action': 'load', 'every': 600000},
+                  {'on': 'mount', 'action': 'load'},
                 ],
               },
             },
@@ -642,10 +640,8 @@ void main() {
                 '_action': {
                   'load': {'_type': 'set', 'n': 1},
                 },
-                // An `interval` scope is the one that gets a boundary
-                // (layer lightening L6).
                 '_lifecycle': [
-                  {'on': 'interval', 'action': 'load', 'every': 600000},
+                  {'on': 'mount', 'action': 'load'},
                 ],
               },
               '_child': {'_type': 'text', 'value': r'n ${n}'},
@@ -662,7 +658,6 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('sliver 노드의 scope는 RepaintBoundary를 넣지 않는다', (tester) async {
@@ -677,10 +672,8 @@ void main() {
                 '_action': {
                   'load': {'_type': 'set', 'n': 1},
                 },
-                // `interval`: the hook that would isolate a box node
-                // (layer lightening L6).
                 '_lifecycle': [
-                  {'on': 'interval', 'action': 'load', 'every': 600000},
+                  {'on': 'mount', 'action': 'load'},
                 ],
               },
               '_child': {'_type': 'text', 'value': r'n ${n}'},
@@ -703,7 +696,6 @@ void main() {
             ),
         isEmpty,
       );
-      await tester.pumpWidget(const SizedBox());
     });
   });
 }

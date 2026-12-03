@@ -90,7 +90,7 @@ void main() {
                     find
                         .ancestor(
                           of: find.byKey(key),
-                          matching: find.byWidgetPredicate((w) => w is FadeTransition),
+                          matching: find.byType(FadeTransition),
                         )
                         .first,
                   )

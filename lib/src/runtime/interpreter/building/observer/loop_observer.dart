@@ -119,18 +119,16 @@ class LoopObserver extends StatelessWidget {
           Scope.actionHost(context),
         );
       case 'list':
-        final physics = PropsResolver.scrollPhysics(p['physics']);
         return ListView.builder(
           scrollDirection:
               PropsResolver.axis(p['scroll_direction']) ?? Axis.vertical,
           reverse: PropsResolver.flag(p['reverse']) ?? false,
           padding: PropsResolver.edge(context, p['padding']),
-          physics: physics,
+          physics: PropsResolver.scrollPhysics(p['physics']),
           shrinkWrap: PropsResolver.flag(p['shrink_wrap']) ?? false,
           itemCount: resolved.length,
           itemBuilder: (context, i) => _item(resolved[i]),
           findChildIndexCallback: finder,
-          addRepaintBoundaries: _scrolls(physics),
         );
       case 'sliver_list':
         return SliverList(
@@ -150,16 +148,14 @@ class LoopObserver extends StatelessWidget {
           for (final item in resolved) _item(item),
         ], Scope.actionHost(context));
       case 'grid':
-        final physics = PropsResolver.scrollPhysics(p['physics']);
         return GridView.builder(
           gridDelegate: _gridDelegate(context, p),
           padding: PropsResolver.edge(context, p['padding']),
-          physics: physics,
+          physics: PropsResolver.scrollPhysics(p['physics']),
           shrinkWrap: PropsResolver.flag(p['shrink_wrap']) ?? false,
           itemCount: resolved.length,
           itemBuilder: (context, i) => _item(resolved[i]),
           findChildIndexCallback: finder,
-          addRepaintBoundaries: _scrolls(physics),
         );
       case 'sliver_grid':
         return SliverGrid(
@@ -234,13 +230,6 @@ class LoopObserver extends StatelessWidget {
           WidgetFactory.build(context, type, props, children),
     );
   }
-
-  /// Whether a loop list or grid can scroll. Per-item repaint boundaries only
-  /// pay off when items move under a scroll; a `physics: never` loop (a grid
-  /// laid out inside the page's own scroll view) would get a layer and a
-  /// picture split per item for nothing.
-  static bool _scrolls(ScrollPhysics? physics) =>
-      physics is! NeverScrollableScrollPhysics;
 
   static SliverGridDelegate _gridDelegate(
     BuildContext context,

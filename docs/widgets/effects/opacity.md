@@ -1,6 +1,6 @@
 # opacity
 
-Builds Flutter's [Opacity] with a value clamped to Flutter's valid range. At `1` it adds no compositing layer (the child paints directly); changing the value never remounts the child (since 0.32.0). This primitive mirrors the corresponding Flutter widget described by its implementation.
+Builds Flutter's [Opacity] with a value clamped to Flutter's valid range. This primitive mirrors the corresponding Flutter widget described by its implementation.
 
 ## Properties
 

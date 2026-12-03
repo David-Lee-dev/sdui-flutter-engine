@@ -120,7 +120,7 @@ Finder _key(String key) => find.byKey(ValueKey(key));
 /// wraps its `_motion` layers.
 double _opacity(WidgetTester tester, String key) => tester
     .widget<Opacity>(
-      find.descendant(of: _key(key), matching: find.byWidgetPredicate((w) => w is Opacity)).first,
+      find.descendant(of: _key(key), matching: find.byType(Opacity)).first,
     )
     .opacity;
 

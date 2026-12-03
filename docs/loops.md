@@ -47,8 +47,6 @@ _loop:
 | `reorderable` | lazy/mutating | box | `scroll_direction`, `padding`, `shrink_wrap`; reorders the source list. |
 | `dismissible` | lazy/mutating | box | `scroll_direction`, `padding`, `shrink_wrap`, `direction` (default `horizontal`); removes the dismissed item. |
 
-`list` and `grid` give each item a repaint boundary, except with `physics: never` (the loop cannot scroll, e.g. a grid laid out inside the page's own scroll view), where items paint with the list (since 0.32.0).
-
 These are the validator's complete accepted names. `box`, `data`, `event`, and `set` are not loop wrappers; they belong to other concepts.
 
 ## Presence

@@ -165,7 +165,7 @@ void main() {
               }
               expect(controller.value, closeTo(t, 1e-6));
               final fade = tester.widget<FadeTransition>(
-                find.byWidgetPredicate((w) => w is FadeTransition),
+                find.byType(FadeTransition),
               );
               expect(fade.opacity.value, closeTo(t, 1e-6));
               final render = tester.renderObject<RenderBox>(
@@ -273,7 +273,7 @@ void main() {
     for (final t in [0.0, 0.5, 1.0]) {
       controller.value = t;
       await tester.pump();
-      expect(find.byWidgetPredicate((w) => w is FadeTransition), findsNothing);
+      expect(find.byType(FadeTransition), findsNothing);
     }
   });
 

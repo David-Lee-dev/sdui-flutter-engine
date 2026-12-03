@@ -211,10 +211,8 @@ void main() {
               '_type': 'container',
               '_scope': {
                 ..._noopScope,
-                // `interval`: the hook that isolates a scope (layer
-                // lightening L6); the long period never fires in the test.
                 '_lifecycle': [
-                  {'on': 'interval', 'action': 'noop', 'every': 600000},
+                  {'on': 'mount', 'action': 'noop'},
                 ],
               },
               '_child': {
@@ -240,7 +238,6 @@ void main() {
         ),
         findsNothing,
       );
-      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('다시 등록한 container 는 보통 box 로 자기 경계를 갖는다', (tester) async {
@@ -260,7 +257,6 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.pumpWidget(const SizedBox());
     });
   });
 

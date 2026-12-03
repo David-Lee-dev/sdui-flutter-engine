@@ -39,8 +39,6 @@ Here `op` is application vocabulary understood by the configured `NetworkClient`
 - `dispose` dispatches immediately before action-host invalidation as fire-and-forget work.
 - `exit_back` (since 0.28.0, needs `lifecycle_exit_back_v1` in root `_requires`) fires when an Android system back would close the app — nothing in the app handled it — while the scope is visible in the same sense as `remount` and not exiting. The back is then consumed and the app stays. See [Exit back](exit-back.md).
 
-A scope with an `interval` hook draws its child in its own `RepaintBoundary`, so its ticks repaint only that section; scopes without one get no boundary (before 0.32.0 any lifecycle hook added it).
-
 Timers are cancelled on disposal. Updating the lifecycle list cancels old schedules and starts the new set. Mount/render hooks therefore run again when lifecycle configuration is replaced on an existing scope; ordinary widget rebuilds do not restart them. A genuinely remounted/key-changed scope is a fresh scope and runs initial hooks again.
 
 ## Skeletons

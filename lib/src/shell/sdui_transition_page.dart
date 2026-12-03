@@ -8,7 +8,6 @@ import '../runtime/transition/transition_factory.dart';
 import '../runtime/transition/shared_transition_scope.dart';
 import '../runtime/transition/transition_origin.dart';
 import '../runtime/util/engine_curve.dart';
-import '../runtime/widget/util/settled_opacity.dart';
 
 Page<void> sduiTransitionPage({
   required LocalKey key,
@@ -233,7 +232,7 @@ class _SharedContentState extends State<_SharedContent> {
       final progress = shared.hasFlight && !shared.landed
           ? const AlwaysStoppedAnimation<double>(1)
           : widget.animation;
-      return SettledAnimatedOpacity(
+      return AnimatedOpacity(
         opacity: shared.waiting ? 0 : 1,
         duration: shared.hasFlight
             ? const Duration(milliseconds: 120)

@@ -82,7 +82,7 @@ double _top(WidgetTester tester, String text) =>
 
 double _opacityAbove(WidgetTester tester, String text) => tester
     .widget<Opacity>(
-      find.ancestor(of: find.text(text), matching: find.byWidgetPredicate((w) => w is Opacity)).first,
+      find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first,
     )
     .opacity;
 

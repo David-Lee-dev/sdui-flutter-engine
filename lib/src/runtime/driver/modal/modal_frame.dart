@@ -8,7 +8,6 @@ import '../../motion/_base.dart';
 import '../../motion/composite/presets.dart';
 import '../../motion/motion_factory.dart';
 import '../../telemetry/telemetry.dart';
-import '../../widget/util/settled_opacity.dart';
 import '../../wrapper/motion.dart';
 
 /// Selects the modal layout and its default entrance behavior.
@@ -184,7 +183,7 @@ class _ModalFrameState extends State<ModalFrame>
     return Stack(
       children: [
         Positioned.fill(
-          child: SettledFadeTransition(
+          child: FadeTransition(
             opacity: _presence,
             child: GestureDetector(
               onTap: _onBackdrop,
@@ -225,10 +224,7 @@ class _ModalFrameState extends State<ModalFrame>
         child: SafeArea(
           child: Align(
             alignment: _dialogAlign(),
-            child: SettledFadeTransition(
-              opacity: _presence,
-              child: _entrance(box),
-            ),
+            child: FadeTransition(opacity: _presence, child: _entrance(box)),
           ),
         ),
       );
@@ -257,10 +253,7 @@ class _ModalFrameState extends State<ModalFrame>
     }
     return Align(
       alignment: Alignment.bottomCenter,
-      child: SettledFadeTransition(
-        opacity: _presence,
-        child: _entrance(content),
-      ),
+      child: FadeTransition(opacity: _presence, child: _entrance(content)),
     );
   }
 

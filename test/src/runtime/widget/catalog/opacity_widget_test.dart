@@ -24,12 +24,12 @@ void main() {
     group('build', () {
       testWidgets('opacity 기본은 1.0', (tester) async {
         await _pump(tester, const {});
-        expect(tester.widget<Opacity>(find.byWidgetPredicate((w) => w is Opacity)).opacity, 1.0);
+        expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1.0);
       });
 
       testWidgets('opacity는 0..1로 클램프된다(스케일 대상 아님)', (tester) async {
         await _pump(tester, const {'opacity': 1.5});
-        expect(tester.widget<Opacity>(find.byWidgetPredicate((w) => w is Opacity)).opacity, 1.0);
+        expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1.0);
       });
     });
   });
