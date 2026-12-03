@@ -100,22 +100,12 @@ class _MotionWrapperState extends State<MotionWrapper>
   /// Incremented by every run; a repeat leg or pause from an older run stops.
   int _generation = 0;
 
-  /// The run whose repeat legs are being counted, if any.
-  int? _legRun;
-  int _legIndex = 0;
-  bool _legBackwards = false;
-
-  /// How far into its own time the current leg started, carried over from a
-  /// previous leg that ended late by more than `repeatDelay`.
-  Duration _legInto = Duration.zero;
+  /// The counted or delayed repeat the controller is running, if any.
+  _Legs? _legs;
 
   /// Whether the current run is the entrance; an exit or a cancelled exit
   /// is a one-shot.
   bool _entrance = true;
-
-  /// Elapsed time the ticker reported last, so a repeat leg that ends on a
-  /// late (paced) tick knows its overshoot.
-  Duration _tickElapsed = Duration.zero;
 
   /// Whether [MotionWrapper.child] sits in a [RepaintBoundary], fixed at
   /// mount so the child's subtree is never reparented.
@@ -132,8 +122,7 @@ class _MotionWrapperState extends State<MotionWrapper>
     super.initState();
     _plan = _planned() ?? _restPlan;
     _isolate = _plan.repeat && widget.repaintBoundary;
-    _controller = AnimationController(vsync: this, duration: _plan.duration)
-      ..addStatusListener(_onStatus);
+    _controller = AnimationController(vsync: this, duration: _plan.duration);
     if (widget.phase == MotionPhase.exit) _controller.value = 1;
   }
 
@@ -156,47 +145,64 @@ class _MotionWrapperState extends State<MotionWrapper>
     return plan;
   }
 
-  /// Debug-logs an unsupported `fps` and an endless loop without one; the
-  /// layer runs at the display rate either way.
+  /// Debug-logs an unsupported `fps`; the layer runs at its default limit
+  /// instead.
   void _noteFrameLimit(MotionPlan plan) {
     final raw = widget.params.raw('fps');
-    final path = widget.path ?? widget.motion.type;
-    final name = '_motion "${widget.motion.type}"';
-    if (raw != null && plan.fps == null) {
-      EngineLog.widget.framing(
-        this,
-        path,
-        '$name "fps" $raw is not one of ${frameLimits.join(", ")}; '
-        'it runs at the display rate',
-      );
-    } else if (raw == null && plan.repeat && plan.repeatCount == null) {
-      EngineLog.widget.framing(
-        this,
-        path,
-        '$name repeats endlessly with no frame limit; set "fps" to limit it',
-      );
-    }
+    if (raw == null || plan.fps != null) return;
+    final fallback = _endless(plan)
+        ? 'fps $endlessFrameLimit'
+        : 'the display rate';
+    EngineLog.widget.framing(
+      this,
+      widget.path ?? widget.motion.type,
+      '_motion "${widget.motion.type}" "fps" $raw is not one of '
+      '${frameLimits.join(", ")}; it runs at $fallback',
+    );
   }
 
-  /// Paces an entrance to the plan's `fps`; an endless entrance loop also
-  /// pauses while out of view. An exit runs at the display rate: Presence
-  /// removes the child on its own display-rate deadline, which a paced last
-  /// step could miss.
+  static bool _endless(MotionPlan plan) =>
+      plan.repeat && plan.repeatCount == null;
+
+  /// Paces an entrance to the plan's `fps`, or [endlessFrameLimit] for an
+  /// endless loop without one; an endless entrance loop also pauses while
+  /// out of view. An exit runs at the display rate: Presence removes the
+  /// child on its own display-rate deadline, which a paced last step could
+  /// miss.
   void _applyPolicy({required bool entrance}) {
     _entrance = entrance;
-    tickerFps = entrance ? _plan.fps : null;
-    pauseOffscreen = entrance && _plan.repeat && _plan.repeatCount == null;
+    final endless = _endless(_plan);
+    tickerFps = entrance
+        ? _plan.fps ?? (endless ? endlessFrameLimit : null)
+        : null;
+    pauseOffscreen = entrance && endless;
   }
 
+  /// A tick that lands in a repeat's delay holds the ticker until the delay
+  /// ends, so the delay costs no frames.
   @override
   Ticker createTicker(TickerCallback onTick) => super.createTicker((elapsed) {
-    _tickElapsed = elapsed;
     onTick(elapsed);
+    final rest = _legs?.restAfter(elapsed);
+    if (rest == null) return;
+    final generation = _generation;
+    tickerHeld = true;
+    _delayTimer?.cancel();
+    _delayTimer = Timer(rest, () {
+      if (mounted && generation == _generation) tickerHeld = false;
+    });
   });
+
+  /// Drops a pending delay, repeat or hold of the current run.
+  void _endWait() {
+    _delayTimer?.cancel();
+    _legs = null;
+    tickerHeld = false;
+  }
 
   void _turnOff(String reason) {
     _off = true;
-    _delayTimer?.cancel();
+    _endWait();
     if (_started) _controller.stop();
     EngineLog.widget.stilled(
       this,
@@ -333,15 +339,15 @@ class _MotionWrapperState extends State<MotionWrapper>
     _gatePassed = true;
     _started = true;
     _removeListeners();
-    _delayTimer?.cancel();
+    _endWait();
     _generation++;
     _controller.stop();
     _controller.value = 1;
   }
 
   void _run() {
-    _delayTimer?.cancel();
-    final generation = ++_generation;
+    _endWait();
+    ++_generation;
     if (_off || _reduce) return;
     _applyPolicy(entrance: true);
     void go() {
@@ -353,8 +359,7 @@ class _MotionWrapperState extends State<MotionWrapper>
           plan.repeatDelay <= Duration.zero) {
         _controller.repeat(reverse: plan.reverse);
       } else {
-        _legRun = generation;
-        _leg(0);
+        _controller.animateWith(_legs = _Legs(plan));
       }
     }
 
@@ -364,53 +369,6 @@ class _MotionWrapperState extends State<MotionWrapper>
     } else {
       go();
     }
-  }
-
-  /// Runs repeat leg [index], backwards on odd legs when reversing, starting
-  /// [into] its own time.
-  void _leg(int index, [Duration into = Duration.zero]) {
-    _legIndex = index;
-    _legBackwards = _plan.reverse && index.isOdd;
-    _legInto = into;
-    final t = math.min(
-      into.inMicroseconds / _controller.duration!.inMicroseconds,
-      1.0,
-    );
-    _legBackwards
-        ? _controller.reverse(from: 1 - t)
-        : _controller.forward(from: t);
-  }
-
-  /// Starts the next repeat leg, after `repeatDelay`, when the current one
-  /// ends, until `repeatCount` legs ran. Restarting from inside the status
-  /// notification keeps the next leg on the same frame. A leg seen ending on
-  /// a late (paced) tick shortens the pause by its overshoot; an overshoot
-  /// longer than the pause starts the next leg that far into its time, so
-  /// the loop keeps its period.
-  void _onStatus(AnimationStatus status) {
-    final generation = _generation;
-    if (_legRun != generation || _off) return;
-    final ended = _legBackwards
-        ? status == AnimationStatus.dismissed
-        : status == AnimationStatus.completed;
-    if (!ended) return;
-    final next = _legIndex + 1;
-    final count = _plan.repeatCount;
-    if (count != null && next >= count) {
-      _legRun = null;
-      return;
-    }
-    final overshoot = _tickElapsed + _legInto - _controller.duration!;
-    final pause =
-        _plan.repeatDelay -
-        (overshoot > Duration.zero ? overshoot : Duration.zero);
-    if (pause <= Duration.zero) {
-      _leg(next, -pause);
-      return;
-    }
-    _delayTimer = Timer(pause, () {
-      if (mounted && generation == _generation) _leg(next);
-    });
   }
 
   @override
@@ -449,9 +407,8 @@ class _MotionWrapperState extends State<MotionWrapper>
     if (widget.phase == MotionPhase.enter || _off || _reduce) {
       return Duration.zero;
     }
-    _delayTimer?.cancel();
+    _endWait();
     final generation = ++_generation;
-    _legRun = null;
     _applyPolicy(entrance: false);
     final from = _controller.value;
     if (from <= 0) return Duration.zero;
@@ -472,6 +429,7 @@ class _MotionWrapperState extends State<MotionWrapper>
   @override
   void cancelExit({bool animate = true}) {
     if (widget.phase == MotionPhase.enter || _off || _reduce) return;
+    _endWait();
     _generation++;
     _applyPolicy(entrance: false);
     animate ? _controller.forward() : _controller.value = 1;
@@ -508,5 +466,70 @@ class _MotionWrapperState extends State<MotionWrapper>
         }
       },
     );
+  }
+}
+
+/// A counted or delayed repeat as one run: leg `i` starts at `i` periods
+/// (duration + `repeat_delay`) of the run's elapsed time, backwards on odd
+/// legs when reversing, and rests at its end state through the delay. Every
+/// value derives from elapsed time alone, so a tick that lands late (paced,
+/// or on a busy clock) shows the leg that time puts it in, and the run ends
+/// after `repeat_count` legs at the same time as at the display rate.
+class _Legs extends Simulation {
+  _Legs(MotionPlan plan)
+    : _leg = plan.duration.inMicroseconds,
+      _period =
+          plan.duration.inMicroseconds +
+          math.max(plan.repeatDelay.inMicroseconds, 0),
+      _count = plan.repeatCount,
+      _reverse = plan.reverse;
+
+  final int _leg;
+  final int _period;
+  final int? _count;
+  final bool _reverse;
+
+  /// Time left in the delay [elapsed] falls in; `null` inside a leg or once
+  /// the last leg ended.
+  Duration? restAfter(Duration elapsed) {
+    final us = elapsed.inMicroseconds;
+    final index = us ~/ _period;
+    final into = us - index * _period;
+    final count = _count;
+    if (into < _leg || (count != null && index >= count - 1)) return null;
+    return Duration(microseconds: _period - into);
+  }
+
+  /// Leg index and fraction done at [time] seconds.
+  (int, double) _at(double time) {
+    final count = _count;
+    final us = (time * Duration.microsecondsPerSecond).round();
+    if (count != null && isDone(time)) return (count - 1, 1);
+    final index = us ~/ _period;
+    return (index, math.min((us - index * _period) / _leg, 1));
+  }
+
+  bool _backwards(int index) => _reverse && index.isOdd;
+
+  @override
+  double x(double time) {
+    final (index, done) = _at(time);
+    return _backwards(index) ? 1 - done : done;
+  }
+
+  @override
+  double dx(double time) {
+    final (index, done) = _at(time);
+    if (done >= 1) return 0;
+    final speed = Duration.microsecondsPerSecond / _leg;
+    return _backwards(index) ? -speed : speed;
+  }
+
+  @override
+  bool isDone(double time) {
+    final count = _count;
+    if (count == null) return false;
+    final us = (time * Duration.microsecondsPerSecond).round();
+    return us >= (count - 1) * _period + _leg;
   }
 }

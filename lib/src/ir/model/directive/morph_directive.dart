@@ -44,7 +44,8 @@ final class MorphDirective extends Directive {
   final String? velocityAs;
 
   /// The `_fps` frame limit as written; the runtime runs a supported value
-  /// and anything else at the display rate. `null` is the display rate.
+  /// and anything else (or `null`) at its default: 20 fps for a `_repeat`
+  /// loop, else the display rate.
   final Object? fps;
   final Directive child;
   final String path;

@@ -16,7 +16,8 @@ import 'scope.dart';
 /// Exposes an animated numeric value as a reactive environment entry.
 ///
 /// Reduced motion (`MediaQuery.disableAnimations`) jumps to every target.
-/// `_fps` paces the tween; a `_repeat` loop pauses while out of view.
+/// `_fps` paces the tween (a `_repeat` loop defaults to
+/// [endlessFrameLimit]); a `_repeat` loop pauses while out of view.
 class MorphScope extends StatefulWidget {
   const MorphScope({super.key, required this.directive, required this.child});
 
@@ -67,23 +68,20 @@ class _MorphScopeState extends State<MorphScope>
     _applyPolicy();
   }
 
-  /// Paces the ticker to `_fps` (a change applies to the running loop); a
-  /// `_repeat` loop also pauses while out of view.
+  /// Paces the ticker to `_fps`, or [endlessFrameLimit] for a `_repeat` loop
+  /// without one (a change applies to the running loop); a `_repeat` loop
+  /// also pauses while out of view.
   void _applyPolicy() {
-    tickerFps = frameLimitOf(d.fps);
+    final limit = frameLimitOf(d.fps);
+    tickerFps = limit ?? (d.repeat ? endlessFrameLimit : null);
     pauseOffscreen = d.repeat;
-    if (d.fps != null && tickerFps == null) {
+    if (d.fps != null && limit == null) {
+      final fallback = d.repeat ? 'fps $endlessFrameLimit' : 'the display rate';
       EngineLog.widget.framing(
         this,
         d.path,
         '_morph "_fps" ${d.fps} is not one of ${frameLimits.join(", ")}; '
-        'it runs at the display rate',
-      );
-    } else if (d.fps == null && d.repeat) {
-      EngineLog.widget.framing(
-        this,
-        d.path,
-        '_morph repeats endlessly with no frame limit; set "_fps" to limit it',
+        'it runs at $fallback',
       );
     }
   }

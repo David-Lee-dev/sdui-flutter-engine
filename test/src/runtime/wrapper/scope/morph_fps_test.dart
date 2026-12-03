@@ -78,6 +78,38 @@ void main() {
     );
   });
 
+  testWidgets('F1b: _fps가 없는 _repeat는 초당 20프레임', (tester) async {
+    _countFrames(tester);
+    await tester.pumpWidget(_mount(_loop()));
+    await _step(tester, const Duration(milliseconds: 300));
+    expect(
+      await _step(tester, const Duration(seconds: 1)),
+      inInclusiveRange(19, 21),
+    );
+  });
+
+  testWidgets('F1c: _repeat에 _fps 120을 쓰면 화면 주사율로 돈다', (tester) async {
+    _countFrames(tester);
+    await tester.pumpWidget(_mount(_loop({'_fps': 120})));
+    await _step(tester, const Duration(milliseconds: 100));
+    expect(await _step(tester, const Duration(milliseconds: 50)), 50);
+  });
+
+  testWidgets('F1d: _fps가 없는 한 번 도는 morph는 화면 주사율로 돈다', (tester) async {
+    _countFrames(tester);
+    await tester.pumpWidget(
+      _mount({
+        '_from': 0,
+        '_to': 1000,
+        '_as': 'n',
+        '_duration': 1000,
+        '_curve': 'linear',
+      }),
+    );
+    await _step(tester, const Duration(milliseconds: 100));
+    expect(await _step(tester, const Duration(milliseconds: 50)), 50);
+  });
+
   testWidgets('F2: _repeat는 밖에서 쉬고, 한 번 도는 morph는 밖에서도 끝난다', (tester) async {
     _countFrames(tester);
     final scroll = ScrollController();
@@ -166,18 +198,24 @@ void main() {
       expect(logs.where((l) => l.contains('ignored under')), hasLength(1));
     });
 
-    testWidgets('F5: 제한 없는 _repeat·지원하지 않는 _fps는 한 번씩 알린다', (tester) async {
+    testWidgets('F5: _repeat의 지원하지 않는 _fps는 한 번 알리고 기본 20프레임으로 돈다', (
+      tester,
+    ) async {
       _countFrames(tester);
       await tester.pumpWidget(_mount(_loop()));
       await _step(tester, const Duration(milliseconds: 20));
-      expect(logs.where((l) => l.contains('no frame limit')), hasLength(1));
+      expect(logs.where((l) => l.contains('_fps')), isEmpty);
 
       logs.clear();
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(_mount(_loop({'_fps': 24})));
-      expect(await _step(tester, const Duration(milliseconds: 50)), 50);
+      await _step(tester, const Duration(milliseconds: 300));
+      expect(
+        await _step(tester, const Duration(seconds: 1)),
+        inInclusiveRange(19, 21),
+      );
       expect(logs.where((l) => l.contains('"_fps" 24')), hasLength(1));
-      expect(logs.where((l) => l.contains('no frame limit')), isEmpty);
+      expect(logs.where((l) => l.contains('fps 20')), hasLength(1));
     });
   });
 }

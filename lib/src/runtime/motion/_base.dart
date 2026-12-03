@@ -115,14 +115,15 @@ class MotionPlan {
   final Duration exitDelay;
 
   /// The frame limit (`fps`): one of 10, 12, 15, 20, 30, 60 or 120 (the
-  /// display rate); `null` runs at the display rate.
+  /// display rate); `null` runs at the wrapper's default (20 for an endless
+  /// repeat, else the display rate).
   final int? fps;
 
   /// Builds the common one-shot or repeating plan options from [p].
   ///
   /// A spring curve name without a `duration` runs for its settle time.
   /// `repeat` is `true` (forever) or a leg count in 1..1000; anything else
-  /// takes [repeat]. An unsupported `fps` runs at the display rate.
+  /// takes [repeat]. An unsupported `fps` is `null`.
   factory MotionPlan.from(
     MotionParams p, {
     Duration duration = const Duration(milliseconds: 300),

@@ -52,29 +52,36 @@
   rate). Limited animations ask for frames on one shared clock, so the ones
   due together share a frame and the screen draws at most at the highest
   active limit; progress still follows vsync time, so durations, curves,
-  repeats, exits and the start gate are unchanged. Without the key every
-  animation runs at the display rate as before. `on: exit`/`both` exits and
+  repeats, exits and the start gate are unchanged. Without the key an
+  endless loop (`repeat: true` with no count, `_morph._repeat: true`,
+  including `animated_text` effects and presets such as `wave`/`float`)
+  runs at 20 fps; one-shots and counted repeats run at the display rate as
+  before. An explicit supported value overrides (`120` = display rate). `on: exit`/`both` exits and
   their cancellation always run at the display rate, so presence never
   removes content before its exit's last frame. A faster limit set on a
   running animation applies within its own interval. In the background a
   ticker that forces frames (Flutter 3.50) is still paced. An unsupported
-  value runs at the display rate, `_fps` under `_spring` is ignored (also
-  when a template update adds it), and an endless
-  loop without a limit is noted — each as a debug log line. Declare-only
+  value falls back to that default (20 fps for an endless loop, otherwise
+  the display rate) and `_fps` under `_spring` is ignored (also when a
+  template update adds it) — each with a debug log line. Declare-only
   feature `motion_fps_v1` (older engines reject `_morph._fps`).
 - Endless loops (`repeat: true` with no count, `_morph._repeat: true`) pause
   while outside every ancestor scrollable's viewport and continue at their
   elapsed-time phase when back in view; one-shots, counted repeats and exits
   still finish offscreen. A sliver node counts as visible only if it is
   inside every ancestor viewport, not just its own.
-- A counted or pausing `_motion` repeat whose leg is seen ending late
-  shortens the following `repeat_delay` by that overshoot, and an overshoot
-  longer than the delay starts the next leg that far into its time, keeping
-  the loop's period.
+- A counted or pausing `_motion` repeat runs as one timeline: each leg
+  starts at its multiple of duration + `repeat_delay` from the run's start,
+  so a late (limited, or busy-clock) frame shows the leg its time puts it
+  in, the loop keeps its period with no drift, and the run ends after its
+  leg count at the display-rate time. Before, a frame landing a whole leg
+  late could stop the loop or re-enter it endlessly, and a delay on a busy
+  clock added up to one frame interval per leg. The delay itself requests
+  no frames.
 - New `ClockedTickerProviderStateMixin`: a single-ticker provider like
-  `SingleTickerProviderStateMixin` with `tickerFps`, `pauseOffscreen` and an
-  overridable `wantsTick` slot check, for app widgets that animate on the
-  same clock.
+  `SingleTickerProviderStateMixin` with `tickerFps`, `pauseOffscreen`,
+  `tickerHeld` (mute while keeping elapsed time) and an overridable
+  `wantsTick` slot check, for app widgets that animate on the same clock.
 
 ## 0.30.0
 

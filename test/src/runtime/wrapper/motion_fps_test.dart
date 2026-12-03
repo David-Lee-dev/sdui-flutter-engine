@@ -97,7 +97,7 @@ void main() {
       _countFrames(tester);
       final scroll = ScrollController();
       await tester.pumpWidget(
-        _scroll(_layer({'repeat': true}), controller: scroll),
+        _scroll(_layer({'repeat': true, 'fps': 120}), controller: scroll),
       );
       await tester.pump(const Duration(milliseconds: 100));
       scroll.jumpTo(1000);
@@ -115,13 +115,15 @@ void main() {
 
     testWidgets('V2: 스크롤 없이 레이아웃만 바뀌어 밖으로 나가도 쉬고, 돌아오면 잇는다', (tester) async {
       _countFrames(tester);
-      await tester.pumpWidget(_scroll(_layer({'repeat': true})));
+      await tester.pumpWidget(_scroll(_layer({'repeat': true, 'fps': 120})));
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.pumpWidget(_scroll(_layer({'repeat': true}), top: 1000));
+      await tester.pumpWidget(
+        _scroll(_layer({'repeat': true, 'fps': 120}), top: 1000),
+      );
       await tester.pump();
       expect(await _step(tester, const Duration(milliseconds: 500)), 0);
 
-      await tester.pumpWidget(_scroll(_layer({'repeat': true})));
+      await tester.pumpWidget(_scroll(_layer({'repeat': true, 'fps': 120})));
       await tester.pump();
       expect(await _step(tester, const Duration(milliseconds: 50)), 50);
     });
@@ -142,7 +144,7 @@ void main() {
         _plain(
           Transform.translate(
             offset: const Offset(-5000, 0),
-            child: _layer({'repeat': true}),
+            child: _layer({'repeat': true, 'fps': 120}),
           ),
         ),
       );
@@ -154,21 +156,65 @@ void main() {
       _countFrames(tester);
       final key = GlobalKey();
       await tester.pumpWidget(
-        _scroll(_layer({'repeat': true}, key: key), top: 1000),
+        _scroll(_layer({'repeat': true, 'fps': 120}, key: key), top: 1000),
       );
       await tester.pump();
       expect(await _step(tester, const Duration(milliseconds: 200)), 0);
 
-      await tester.pumpWidget(_plain(_layer({'repeat': true}, key: key)));
+      await tester.pumpWidget(
+        _plain(_layer({'repeat': true, 'fps': 120}, key: key)),
+      );
       await tester.pump();
       expect(await _step(tester, const Duration(milliseconds: 50)), 50);
     });
   });
 
   group('_motion fps', () {
-    testWidgets('M1: fps가 없으면 화면 주사율로 돈다', (tester) async {
+    testWidgets('M1: fps가 없는 끝없는 반복은 초당 20프레임', (tester) async {
       _countFrames(tester);
       await tester.pumpWidget(_plain(_layer({'repeat': true})));
+      await _step(tester, const Duration(milliseconds: 200));
+      expect(await _step(tester, const Duration(seconds: 1)), 20);
+    });
+
+    testWidgets('M1b: repeat_delay가 있는 끝없는 반복도 fps가 없으면 초당 20프레임', (
+      tester,
+    ) async {
+      _countFrames(tester);
+      await tester.pumpWidget(
+        _plain(_layer({'repeat': true, 'repeat_delay': 1})),
+      );
+      await _step(tester, const Duration(milliseconds: 200));
+      expect(
+        await _step(tester, const Duration(seconds: 1)),
+        inInclusiveRange(19, 21),
+      );
+    });
+
+    testWidgets('M1c: 끝없는 반복에 fps 60을 쓰면 초당 60프레임', (tester) async {
+      _countFrames(tester);
+      await tester.pumpWidget(_plain(_layer({'repeat': true, 'fps': 60})));
+      await _step(tester, const Duration(milliseconds: 200));
+      expect(await _step(tester, const Duration(seconds: 1)), 60);
+    });
+
+    testWidgets('M1d: 끝없는 반복에 fps 120을 쓰면 화면 주사율로 돈다', (tester) async {
+      _countFrames(tester);
+      await tester.pumpWidget(_plain(_layer({'repeat': true, 'fps': 120})));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(await _step(tester, const Duration(milliseconds: 50)), 50);
+    });
+
+    testWidgets('M1e: fps가 없는 한 번 도는 모션은 화면 주사율로 돈다', (tester) async {
+      _countFrames(tester);
+      await tester.pumpWidget(_plain(_layer({})));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(await _step(tester, const Duration(milliseconds: 50)), 50);
+    });
+
+    testWidgets('M1f: fps가 없는 횟수 반복은 화면 주사율로 돈다', (tester) async {
+      _countFrames(tester);
+      await tester.pumpWidget(_plain(_layer({'repeat': 3})));
       await tester.pump(const Duration(milliseconds: 100));
       expect(await _step(tester, const Duration(milliseconds: 50)), 50);
     });
@@ -270,6 +316,102 @@ void main() {
         expect(starts[i] - starts[i - 1], closeTo(270, 3));
       }
     });
+
+    // A paced tick that lands a whole leg (or more) late: at 10 fps a 30 ms
+    // leg with a 20 ms delay has a 50 ms period, so each 100 ms tick skips
+    // two legs. 6 legs end at 5 × 50 + 30 = 280 ms.
+    for (final reverse in [false, true]) {
+      testWidgets('M6c: 한 틱이 레그 여럿을 건너뛰어도 멈추지 않고 모든 레그를 돌아 제때 끝난다 '
+          '(reverse: $reverse)', (tester) async {
+        _countFrames(tester);
+        await tester.pumpWidget(
+          _plain(
+            _layer({
+              'repeat': 6,
+              'reverse': reverse,
+              'fps': 10,
+              'duration': 30,
+              'repeat_delay': 20,
+            }),
+          ),
+        );
+        var lastFrame = 0;
+        for (var ms = 1; ms <= 1000; ms++) {
+          final before = _frames;
+          await tester.pump(const Duration(milliseconds: 1));
+          if (_frames != before) lastFrame = ms;
+        }
+        expect(tester.takeException(), isNull);
+        // Ends on the first pulse at or after 280 ms.
+        expect(lastFrame, inInclusiveRange(280, 381));
+        // The sixth leg (index 5) runs backwards when reversing.
+        expect(_t(tester), reverse ? 0 : 1);
+        expect(tester.hasRunningAnimations, isFalse);
+      });
+    }
+
+    testWidgets('M6d: 끝없는 reverse 반복이 한 틱에 레그 여럿을 건너뛰어도 동기 재진입 없이 계속 돈다', (
+      tester,
+    ) async {
+      _countFrames(tester);
+      await tester.pumpWidget(
+        _plain(
+          _layer({
+            'repeat': true,
+            'reverse': true,
+            'fps': 10,
+            'duration': 30,
+            'repeat_delay': 20,
+          }),
+        ),
+      );
+      await _step(tester, const Duration(milliseconds: 200));
+      expect(tester.takeException(), isNull);
+      expect(await _step(tester, const Duration(seconds: 1)), 10);
+    });
+
+    testWidgets('M6e: 다른 페이싱 티커가 허브를 계속 돌려도 repeat_delay 주기가 밀리지 않는다', (
+      tester,
+    ) async {
+      const probe = Key('probe');
+      await tester.pumpWidget(
+        _plain(
+          Column(
+            children: [
+              _layer({'repeat': true, 'fps': 10}),
+              _layer({
+                'repeat': 6,
+                'fps': 10,
+                'duration': 250,
+                'repeat_delay': 100,
+              }, key: probe),
+            ],
+          ),
+        ),
+      );
+      double t() => tester
+          .widget<Opacity>(
+            find.descendant(
+              of: find.byKey(probe),
+              matching: find.byType(Opacity),
+            ),
+          )
+          .opacity;
+      // Each leg's start, read back from the value on its first frame.
+      final starts = <double>[0];
+      var last = t();
+      for (var ms = 1; ms <= 2100; ms++) {
+        await tester.pump(const Duration(milliseconds: 1));
+        final now = t();
+        if (now < last) starts.add(ms - now * 250);
+        last = now;
+      }
+      expect(starts, hasLength(6));
+      for (var i = 1; i < starts.length; i++) {
+        expect(starts[i] - starts[i - 1], closeTo(350, 3));
+      }
+      expect(starts.last - starts.first, closeTo(5 * 350, 3));
+    });
   });
 
   group('_motion fps debug log', () {
@@ -282,13 +424,9 @@ void main() {
 
     tearDown(() => EngineLog.configure(output: debugPrint));
 
-    testWidgets('M7: 제한 없는 끝없는 반복·지원하지 않는 fps는 한 번씩 알린다', (tester) async {
-      await tester.pumpWidget(_plain(_layer({'repeat': true})));
+    testWidgets('M7: 지원하지 않는 fps만 한 번 알리고 횟수 반복은 화면 주사율로 돈다', (tester) async {
       await tester.pumpWidget(_plain(_layer({'repeat': true})));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(logs.where((l) => l.contains('no frame limit')), hasLength(1));
-
-      logs.clear();
       await tester.pumpWidget(
         _plain(_layer({'repeat': true, 'fps': 30}, key: const Key('b'))),
       );
@@ -305,6 +443,15 @@ void main() {
       );
       expect(logs.where((l) => l.contains('"fps" 24')), hasLength(1));
       expect(await _step(tester, const Duration(milliseconds: 50)), 50);
+    });
+
+    testWidgets('M7b: 끝없는 반복의 지원하지 않는 fps는 알리고 기본 20프레임으로 돈다', (tester) async {
+      _countFrames(tester);
+      await tester.pumpWidget(_plain(_layer({'repeat': true, 'fps': 24})));
+      await _step(tester, const Duration(milliseconds: 200));
+      expect(await _step(tester, const Duration(seconds: 1)), 20);
+      expect(logs.where((l) => l.contains('"fps" 24')), hasLength(1));
+      expect(logs.where((l) => l.contains('fps 20')), hasLength(1));
     });
   });
 }

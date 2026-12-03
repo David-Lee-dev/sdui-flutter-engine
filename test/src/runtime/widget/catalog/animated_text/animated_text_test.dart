@@ -9,6 +9,7 @@ import 'package:sdui_engine/src/ir/model/scope_config.dart';
 import 'package:sdui_engine/src/runtime/engine_presentation.dart';
 import 'package:sdui_engine/src/runtime/interpreter/building/node_builder.dart';
 import 'package:sdui_engine/src/runtime/motion/_base.dart';
+import 'package:sdui_engine/src/runtime/motion/frame_clock.dart';
 import 'package:sdui_engine/src/runtime/util/engine_curve.dart';
 import 'package:sdui_engine/src/runtime/util/engine_metrics.dart';
 import 'package:sdui_engine/src/runtime/widget/catalog/custom/animated_text/animated_text_paragraph.dart';
@@ -587,7 +588,9 @@ void main() {
   group('wave and exit', () {
     testWidgets('wave repeats in its own repaint boundary', (tester) async {
       await tester.pumpWidget(
-        _host(_content(_animated({'type': 'wave', 'duration': 1000}))),
+        _host(
+          _content(_animated({'type': 'wave', 'duration': 1000, 'fps': 120})),
+        ),
       );
       expect(_render(tester).isRepaintBoundary, isTrue);
       await tester.pump();
@@ -595,6 +598,32 @@ void main() {
       expect(_render(tester).progress, closeTo(0.25, 1e-6));
       expect(_draws(_render(tester)), 5);
       expect(tester.binding.transientCallbackCount, greaterThan(0));
+    });
+
+    testWidgets('an endless effect or preset defaults to 20 fps unless set', (
+      tester,
+    ) async {
+      List<int?> limits() => tester
+          .stateList(find.byType(MotionWrapper))
+          .map((s) => (s as ClockedTickerProviderStateMixin).tickerFps)
+          .toList();
+      Future<List<int?>> mount(Map<String, Object?> template) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(_host(_content(template)));
+        await tester.pump();
+        return limits();
+      }
+
+      expect(await mount(_animated({'type': 'wave'})), [20]);
+      expect(await mount(_animated({'type': 'wave', 'fps': 60})), [60]);
+      expect(await mount(_animated({'type': 'fade'})), [null]);
+      final preset = await mount({
+        '_type': 'text',
+        'value': 'x',
+        '_motion': {'type': 'float'},
+      });
+      expect(preset, isNotEmpty);
+      expect(preset, everyElement(20));
     });
 
     testWidgets('on: exit plays the effect backwards while leaving', (

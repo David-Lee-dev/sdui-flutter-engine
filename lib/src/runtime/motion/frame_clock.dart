@@ -13,6 +13,10 @@ import 'ticker_mode_source_registry.dart';
 /// interval on 60 Hz and 120 Hz panels. 120 is the display rate.
 const frameLimits = {10, 12, 15, 20, 30, 60, 120};
 
+/// The frame limit of an endless loop (`_motion` `repeat: true` with no
+/// count, `_morph._repeat`) that sets no supported limit of its own.
+const endlessFrameLimit = 20;
+
 /// Reads a template frame limit: a value of [frameLimits], or `null` (the
 /// display rate) for anything else.
 int? frameLimitOf(Object? raw) =>
@@ -250,6 +254,7 @@ class _ClockedTicker extends Ticker {
 ///   ancestor scrollable's viewport. Visibility is re-checked after frames
 ///   the app draws anyway, so scrolling and layout changes both count, and
 ///   the ticker resumes where its elapsed time puts it.
+/// * [tickerHeld] mutes the ticker until released, keeping its elapsed time.
 /// * [wantsTick] is asked on each due slot of a paced ticker before it
 ///   requests a frame; return false to skip that slot.
 @optionalTypeArgs
@@ -288,6 +293,16 @@ mixin ClockedTickerProviderStateMixin<T extends StatefulWidget> on State<T>
     _offscreen = false;
     _updateTicker();
     _watchVisibility();
+  }
+
+  /// Whether the ticker is held: muted, so it requests no frames, while its
+  /// elapsed time runs on and is read again on release.
+  bool get tickerHeld => _held;
+  bool _held = false;
+  set tickerHeld(bool value) {
+    if (value == _held) return;
+    _held = value;
+    _updateTicker();
   }
 
   /// Whether a paced ticker requests a frame on its due slot.
@@ -369,7 +384,8 @@ mixin ClockedTickerProviderStateMixin<T extends StatefulWidget> on State<T>
     if (notifier != null && source != null) {
       _tickerModeEnabled = source.apply(notifier.value, ticker);
     }
-    ticker.muted = !_tickerModeEnabled || (_pauseOffscreen && _offscreen);
+    ticker.muted =
+        !_tickerModeEnabled || (_pauseOffscreen && _offscreen) || _held;
   }
 
   void _updateTickerModeNotifier() {

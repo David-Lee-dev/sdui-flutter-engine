@@ -25,11 +25,13 @@ class _ProbeMotion extends Motion {
     this.repeat = false,
     this.reverse = false,
     this.delay = Duration.zero,
+    this.fps,
   });
 
   final bool repeat;
   final bool reverse;
   final Duration delay;
+  final int? fps;
 
   @override
   String get type => 'probe';
@@ -42,6 +44,7 @@ class _ProbeMotion extends Motion {
     delay: delay,
     trigger: params.raw('trigger'),
     startAtMount: params.text('start') == 'mount',
+    fps: fps,
   );
 
   @override
@@ -122,7 +125,9 @@ void main() {
     });
 
     testWidgets('repeat_delay는 다리 사이에 끝 상태로 쉰 뒤 다음 다리를 탄다', (tester) async {
-      await tester.pumpWidget(_fade({'repeat': true, 'repeat_delay': 50}));
+      await tester.pumpWidget(
+        _fade({'repeat': true, 'repeat_delay': 50, 'fps': 120}),
+      );
       await _advance(tester, 100);
       expect(_opacity(tester), 1.0);
       await _advance(tester, 40);
@@ -195,6 +200,7 @@ void main() {
             'duration': 100,
             'repeat': true,
             'repeat_delay': 50,
+            'fps': 120,
           }),
           child: SizedBox(width: 10, height: 10),
         ),
@@ -379,7 +385,7 @@ void main() {
 
     testWidgets('repeat: 계속 진행한다(끝에 안 멈춤)', (tester) async {
       await tester.pumpWidget(
-        _host(const _ProbeMotion(repeat: true, reverse: true)),
+        _host(const _ProbeMotion(repeat: true, reverse: true, fps: 120)),
       );
       await tester.pump(const Duration(milliseconds: 100)); // 한 사이클 끝
       // 왕복이라 되돌아오는 중 — 계속 애니 중.

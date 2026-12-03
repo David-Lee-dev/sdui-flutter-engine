@@ -267,8 +267,7 @@ final class _WidgetLog {
   static final _framing = Expando<Set<String>>('EngineLog.widget.framing');
 
   /// Logs a motion or morph frame-limit note (an unsupported or ignored
-  /// limit, an endless loop without one), at most once per [owner] and
-  /// [note].
+  /// limit), at most once per [owner] and [note].
   void framing(Object owner, String path, String note) {
     final seen = _framing[owner] ??= {};
     if (!seen.add(note)) return;
