@@ -269,14 +269,18 @@ class _SpringMorphScopeState extends State<SpringMorphScope>
   void initState() {
     super.initState();
     _controller = AnimationController.unbounded(vsync: this);
-    if (d.fps != null) {
-      EngineLog.widget.framing(
-        this,
-        d.path,
-        '_morph "_fps" is ignored under "_spring", which runs at the display '
-        'rate',
-      );
-    }
+    _noteFps();
+  }
+
+  /// Debug-logs that `_fps` has no effect on a spring.
+  void _noteFps() {
+    if (d.fps == null) return;
+    EngineLog.widget.framing(
+      this,
+      d.path,
+      '_morph "_fps" is ignored under "_spring", which runs at the display '
+      'rate',
+    );
   }
 
   /// A replaced template is reconciled in place like the tween: resubscribe,
@@ -286,6 +290,7 @@ class _SpringMorphScopeState extends State<SpringMorphScope>
     super.didUpdateWidget(oldWidget);
     final old = oldWidget.directive;
     if (identical(old, d)) return;
+    if (d.fps != old.fps) _noteFps();
     _rebind(_parent);
     _retarget(force: old.spring != d.spring);
   }

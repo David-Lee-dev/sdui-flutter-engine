@@ -48,9 +48,15 @@ import 'package:flutter/widgets.dart';
 /// }
 /// ```
 abstract interface class TickerModeSource {
-  /// The listenable of the [TickerMode] that governs [context], registering
-  /// [context] as its dependent; the engine asks again when the dependency
-  /// changes and listens to it for value changes.
+  /// The listenable of the [TickerMode] that governs [context], looked up
+  /// without registering a dependency, like Flutter's own ticker providers
+  /// (`TickerMode.getNotifier` / `TickerMode.getValuesNotifier`).
+  ///
+  /// The engine calls it while a `State` creates its ticker, which may be in
+  /// `initState`, where registering a dependency (`TickerMode.of`,
+  /// `TickerMode.valuesOf`) asserts. It listens to the result for value
+  /// changes and asks again when the widget is reinserted (`activate`), the
+  /// only way it can move under another [TickerMode].
   ValueListenable<Object> notifierOf(BuildContext context);
 
   /// Applies [mode], a value of a [notifierOf] listenable, to [ticker] and

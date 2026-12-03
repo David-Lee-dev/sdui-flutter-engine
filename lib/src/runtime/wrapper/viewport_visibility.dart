@@ -50,29 +50,40 @@ List<ScrollableState> scrollablesDrawnAround(
 /// When a motion's first frame collapses the slot's box (a reveal starts at
 /// width or height 0, possibly inside other motions), the slot keeps its
 /// position and takes the size of the first sized box beneath it, so the
-/// frame's own clipping and offsets never decide visibility. A sliver slot is
-/// visible when its viewport lays it out as visible.
+/// frame's own clipping and offsets never decide visibility. A sliver slot
+/// must be laid out as visible by its own viewport, and its painted area must
+/// overlap every viewport, since an inner viewport can be kept outside an
+/// outer one.
 bool isVisibleInViewports(
   RenderObject? slot,
   List<ScrollableState> scrollables,
 ) {
-  if (slot is RenderSliver) return slot.geometry?.visible ?? false;
-  final box = slot as RenderBox?;
-  if (box == null || !box.attached || !box.hasSize) return false;
-  final size = box.size.isEmpty ? _contentSize(box) : box.size;
-  if (size == null) return false;
-  final rect = Offset.zero & size;
+  final rect = _visibleRect(slot);
+  if (rect == null) return false;
   for (final s in scrollables) {
     final viewport = s.context.findRenderObject() as RenderBox?;
     if (viewport == null || !viewport.attached) return false;
     final transformed = MatrixUtils.transformRect(
-      box.getTransformTo(viewport),
+      slot!.getTransformTo(viewport),
       rect,
     );
     final viewportRect = Offset.zero & viewport.size;
     if (!transformed.overlaps(viewportRect)) return false;
   }
   return true;
+}
+
+/// The area of [slot] that counts for visibility in its own coordinates, or
+/// `null` when it shows nothing.
+Rect? _visibleRect(RenderObject? slot) {
+  if (slot == null || !slot.attached) return null;
+  if (slot is RenderSliver) {
+    return (slot.geometry?.visible ?? false) ? slot.paintBounds : null;
+  }
+  final box = slot as RenderBox;
+  if (!box.hasSize) return null;
+  final size = box.size.isEmpty ? _contentSize(box) : box.size;
+  return size == null ? null : Offset.zero & size;
 }
 
 /// Size of the first laid-out, non-empty box below [root], depth first.

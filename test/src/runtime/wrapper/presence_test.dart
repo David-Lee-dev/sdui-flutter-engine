@@ -210,6 +210,38 @@ void main() {
       },
     );
 
+    testWidgets('a paced exit motion reaches its end before the slot leaves', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          {'show': true},
+          _content(
+            _toggled(
+              motion: {
+                'type': 'fade',
+                'on': 'exit',
+                'duration': 250,
+                'curve': 'linear',
+                'fps': 10,
+              },
+            ),
+          ),
+        ),
+      );
+      _scope(tester).set('show', false);
+      await tester.pump();
+      var last = _opacityAbove(tester, 'top');
+      for (var ms = 0; ms < 600; ms++) {
+        await tester.pump(const Duration(milliseconds: 1));
+        if (find.text('top').evaluate().isEmpty) break;
+        last = _opacityAbove(tester, 'top');
+      }
+      expect(find.text('top'), findsNothing);
+      // The last frame the leaving content showed is the end of its exit.
+      expect(last, lessThan(0.05));
+    });
+
     testWidgets('leaving content keeps the values it showed last', (
       tester,
     ) async {

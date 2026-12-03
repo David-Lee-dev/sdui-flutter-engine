@@ -187,7 +187,7 @@ void main() {
       expect(await _step(tester, const Duration(milliseconds: 50)), 50);
     });
 
-    testWidgets('M4: both 퇴장은 끝없는 입장의 정책을 잇지 않고 밖에서도 fps대로 끝까지 간다', (
+    testWidgets('M4: both 퇴장은 끝없는 입장의 정책을 잇지 않고 밖에서도 화면 주사율로 끝까지 간다', (
       tester,
     ) async {
       _countFrames(tester);
@@ -206,10 +206,9 @@ void main() {
       expect(length, greaterThan(Duration.zero));
       final frames = await _step(tester, length + const Duration(seconds: 1));
       expect(_t(tester), 0);
-      // At 10 fps: a slot every 100 ms, plus the frames that start and end
-      // the run (display rate would draw one per millisecond here).
-      expect(frames, lessThanOrEqualTo(length.inMilliseconds ~/ 100 + 3));
-      expect(frames, greaterThan(0));
+      // An exit ignores the frame limit (Presence removes the child on its
+      // own display-rate deadline): a frame every millisecond of the run.
+      expect(frames, greaterThanOrEqualTo(length.inMilliseconds - 1));
     });
 
     testWidgets('M5: 템플릿 갱신으로 fps가 바뀌면 그 값으로 돈다', (tester) async {
@@ -246,6 +245,29 @@ void main() {
       expect(starts, hasLength(4));
       for (var i = 1; i < starts.length; i++) {
         expect(starts[i] - starts[i - 1], inInclusiveRange(345, 360));
+      }
+    });
+
+    testWidgets('M6b: 늦게 본 끝이 repeat_delay보다 길면 남는 시간을 다음 레그로 넘긴다', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _plain(
+          _layer({'repeat': 4, 'fps': 10, 'duration': 250, 'repeat_delay': 20}),
+        ),
+      );
+      // Each leg's start, read back from the value on its first frame.
+      final starts = <double>[0];
+      var last = _t(tester);
+      for (var ms = 1; ms <= 1200; ms++) {
+        await tester.pump(const Duration(milliseconds: 1));
+        final t = _t(tester);
+        if (t < last) starts.add(ms - t * 250);
+        last = t;
+      }
+      expect(starts, hasLength(4));
+      for (var i = 1; i < starts.length; i++) {
+        expect(starts[i] - starts[i - 1], closeTo(270, 3));
       }
     });
   });

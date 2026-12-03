@@ -347,6 +347,58 @@ void main() {
         expect(source.ticker?.forceFrames, isTrue);
       });
 
+      testWidgets('T5: GlobalKey로 다른 TickerMode 아래로 옮기면 새 TickerMode를 따른다', (
+        tester,
+      ) async {
+        TickerModeSourceRegistry.install(const TestTickerModeSource());
+        final key = GlobalKey<_ProbeState>();
+        Widget moved({required bool left}) => Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            children: [
+              TickerMode(
+                enabled: true,
+                child: left ? _Probe(key: key, fps: 10) : const SizedBox(),
+              ),
+              TickerMode(
+                enabled: false,
+                child: left ? const SizedBox() : _Probe(key: key, fps: 10),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpWidget(moved(left: true));
+        await _step(tester, const Duration(milliseconds: 300));
+        expect(key.currentState!.stamps, isNotEmpty);
+
+        await tester.pumpWidget(moved(left: false));
+        final from = _now(tester);
+        await _step(tester, const Duration(seconds: 1));
+        expect(key.currentState!.ticksSince(from), 0);
+      });
+
+      testWidgets('T6: forceFrames ticker도 백그라운드에서 자기 fps를 넘지 않는다', (
+        tester,
+      ) async {
+        TickerModeSourceRegistry.install(const TestTickerModeSource());
+        const a = Key('a');
+        await tester.pumpWidget(
+          TickerMode(
+            enabled: true,
+            forceFrames: true,
+            child: _row(const [_Probe(key: a, fps: 10)]),
+          ),
+        );
+        await _step(tester, const Duration(milliseconds: 250));
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        final from = _now(tester);
+        await _step(tester, const Duration(seconds: 1));
+        expect(_state(tester, a).ticksSince(from), lessThanOrEqualTo(11));
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+      });
+
       testWidgets('T3: 계약이 없는 bare mount는 TickerMode를 따르지 않는다', (tester) async {
         const a = Key('a');
         await tester.pumpWidget(host(false));
@@ -389,6 +441,27 @@ void main() {
         final elapsed = (s.stamps[i] - s.startStamp).inMicroseconds / 1e6;
         expect(s.values[i], closeTo(elapsed % 1, 1e-6));
       }
+    });
+
+    testWidgets('H14b: 혼자 도는 ticker가 10→60으로 빨라지면 새 간격 안에 따른다', (tester) async {
+      const a = Key('a');
+      await tester.pumpWidget(_row(const [_Probe(key: a, fps: 10)]));
+      await _step(tester, const Duration(milliseconds: 230));
+      final s = _state(tester, a);
+      // 30 ms past its last slot: the old timer would wait 70 ms more.
+      final last = s.stamps.last;
+      expect(
+        _now(tester) - last,
+        greaterThanOrEqualTo(const Duration(milliseconds: 20)),
+      );
+
+      await tester.pumpWidget(_row(const [_Probe(key: a, fps: 60)]));
+      final from = _now(tester);
+      await _step(tester, const Duration(milliseconds: 18));
+      expect(s.ticksSince(from), greaterThanOrEqualTo(1));
+      final settled = _now(tester);
+      await _step(tester, const Duration(milliseconds: 500));
+      expect(s.ticksSince(settled), inInclusiveRange(29, 31));
     });
 
     testWidgets('H15: Timer에서 시작해도 첫 틱은 한 펄스 안에 온다', (tester) async {

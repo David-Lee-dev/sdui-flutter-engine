@@ -67,13 +67,26 @@ class _FrameClock {
   /// its next pulse, where a finer one takes over on the same grid; a stopped
   /// one starts a grid here and pulses at once, so a run that starts from
   /// rest is not held back.
+  ///
+  /// In the background it waits for its first pulse instead: a ticker that
+  /// forces frames (Flutter 3.50 `forceFrames`) still ticks there, and
+  /// pulsing at once would release it again on every one of its ticks.
   void wake() {
     if (_timer != null || _live.isEmpty) return;
     // A stopped clock has no grid time to keep: start past every slot it
     // gave out, so a stale slot counts as due.
     _now = (_now ~/ _unitsPerSecond + 2) * _unitsPerSecond;
     _runFrom(_now, _finest());
-    _pulse(_now);
+    if (SchedulerBinding.instance.framesEnabled) _pulse(_now);
+  }
+
+  /// Moves a running clock to a finer interval at once when demand needs
+  /// one, on the same grid: the next pulse is the first point of the finer
+  /// grid after the latest pulse, counted from now.
+  void retime() {
+    if (_timer == null || _live.isEmpty) return;
+    final period = _finest();
+    if (period < _period) _runFrom(_now, period);
   }
 
   int _finest() => _live.map((t) => t._interval).reduce(math.min);
@@ -152,14 +165,19 @@ class _ClockedTicker extends Ticker {
   int get _interval => _unitsPerSecond ~/ _fps!;
 
   /// The frame limit; null or 120 runs at the display rate. A change applies
-  /// to the running ticker.
+  /// to the running ticker; a faster limit takes effect within its own
+  /// interval.
   set fps(int? value) {
     final next = value == null || value >= _unitsPerSecond ? null : value;
     if (next == _fps) return;
     _fps = next;
     _due = null;
     _syncDemand();
-    if (next == null) _release();
+    if (next == null) {
+      _release();
+    } else if (_live) {
+      _FrameClock.instance.retime();
+    }
   }
 
   @override
@@ -312,7 +330,9 @@ mixin ClockedTickerProviderStateMixin<T extends StatefulWidget> on State<T>
   @override
   void activate() {
     super.activate();
-    // We may have a new TickerMode ancestor and new scrollables.
+    // We may have a new TickerMode ancestor and new scrollables. The
+    // TickerMode notifier is looked up without a dependency, so this is
+    // where a move under another TickerMode is picked up.
     _updateTickerModeNotifier();
     _updateTicker();
     _scrollables = null;

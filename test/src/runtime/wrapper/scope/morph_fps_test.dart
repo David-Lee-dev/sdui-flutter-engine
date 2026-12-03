@@ -147,6 +147,25 @@ void main() {
       expect(logs.where((l) => l.contains('ignored under')), hasLength(1));
     });
 
+    testWidgets('F4b: 마운트된 _spring에 템플릿 갱신으로 _fps가 붙어도 한 번 알린다', (
+      tester,
+    ) async {
+      Map<String, Object?> spring([Map<String, Object?> extra = const {}]) => {
+        '_from': 0,
+        '_to': 1000,
+        '_as': 'n',
+        '_spring': 'spatial_slow',
+        ...extra,
+      };
+      await tester.pumpWidget(_mount(spring()));
+      await _step(tester, const Duration(milliseconds: 20));
+      expect(logs.where((l) => l.contains('ignored under')), isEmpty);
+
+      await tester.pumpWidget(_mount(spring({'_fps': 10})));
+      await _step(tester, const Duration(milliseconds: 20));
+      expect(logs.where((l) => l.contains('ignored under')), hasLength(1));
+    });
+
     testWidgets('F5: 제한 없는 _repeat·지원하지 않는 _fps는 한 번씩 알린다', (tester) async {
       _countFrames(tester);
       await tester.pumpWidget(_mount(_loop()));

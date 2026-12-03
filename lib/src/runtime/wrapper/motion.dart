@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -104,6 +105,10 @@ class _MotionWrapperState extends State<MotionWrapper>
   int _legIndex = 0;
   bool _legBackwards = false;
 
+  /// How far into its own time the current leg started, carried over from a
+  /// previous leg that ended late by more than `repeatDelay`.
+  Duration _legInto = Duration.zero;
+
   /// Whether the current run is the entrance; an exit or a cancelled exit
   /// is a one-shot.
   bool _entrance = true;
@@ -173,11 +178,13 @@ class _MotionWrapperState extends State<MotionWrapper>
     }
   }
 
-  /// Paces the ticker to the plan's `fps`; an endless entrance loop also
-  /// pauses while out of view.
+  /// Paces an entrance to the plan's `fps`; an endless entrance loop also
+  /// pauses while out of view. An exit runs at the display rate: Presence
+  /// removes the child on its own display-rate deadline, which a paced last
+  /// step could miss.
   void _applyPolicy({required bool entrance}) {
     _entrance = entrance;
-    tickerFps = _plan.fps;
+    tickerFps = entrance ? _plan.fps : null;
     pauseOffscreen = entrance && _plan.repeat && _plan.repeatCount == null;
   }
 
@@ -359,18 +366,27 @@ class _MotionWrapperState extends State<MotionWrapper>
     }
   }
 
-  /// Runs repeat leg [index], backwards on odd legs when reversing.
-  void _leg(int index) {
+  /// Runs repeat leg [index], backwards on odd legs when reversing, starting
+  /// [into] its own time.
+  void _leg(int index, [Duration into = Duration.zero]) {
     _legIndex = index;
     _legBackwards = _plan.reverse && index.isOdd;
-    _legBackwards ? _controller.reverse(from: 1) : _controller.forward(from: 0);
+    _legInto = into;
+    final t = math.min(
+      into.inMicroseconds / _controller.duration!.inMicroseconds,
+      1.0,
+    );
+    _legBackwards
+        ? _controller.reverse(from: 1 - t)
+        : _controller.forward(from: t);
   }
 
   /// Starts the next repeat leg, after `repeatDelay`, when the current one
   /// ends, until `repeatCount` legs ran. Restarting from inside the status
   /// notification keeps the next leg on the same frame. A leg seen ending on
-  /// a late (paced) tick shortens the pause by its overshoot, so the loop
-  /// keeps its period.
+  /// a late (paced) tick shortens the pause by its overshoot; an overshoot
+  /// longer than the pause starts the next leg that far into its time, so
+  /// the loop keeps its period.
   void _onStatus(AnimationStatus status) {
     final generation = _generation;
     if (_legRun != generation || _off) return;
@@ -384,12 +400,12 @@ class _MotionWrapperState extends State<MotionWrapper>
       _legRun = null;
       return;
     }
-    final overshoot = _tickElapsed - _controller.duration!;
+    final overshoot = _tickElapsed + _legInto - _controller.duration!;
     final pause =
         _plan.repeatDelay -
         (overshoot > Duration.zero ? overshoot : Duration.zero);
     if (pause <= Duration.zero) {
-      _leg(next);
+      _leg(next, -pause);
       return;
     }
     _delayTimer = Timer(pause, () {
