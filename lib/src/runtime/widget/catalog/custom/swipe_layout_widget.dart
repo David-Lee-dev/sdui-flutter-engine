@@ -29,7 +29,7 @@ import '../../swipe/swipe_controller_scope.dart';
 /// - `length` (`integer`, default `1`) — number of pages or tabs managed by the controller.
 /// - `index` (`integer`, default `null`) — externally controlled current page index.
 /// - `initial_index` (`integer`, default `0`) — page or tab selected initially.
-/// - `on_changed` (`text`, default `null`) — action dispatched after the value settles.
+/// - `on_changed` (`text`, default `null`) — action dispatched after the value settles (for a drag, at release).
 /// - `loop` (`flag`, default `true`) — true wraps past the last page back to the first.
 /// - `autoplay_interval` (`duration`, default `null`) — time between automatic page advances; null disables autoplay.
 /// - `autoplay_resume_delay` (`duration`, default `4 seconds`) — delay before autoplay resumes after interaction.

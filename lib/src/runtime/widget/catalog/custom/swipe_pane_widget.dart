@@ -194,12 +194,46 @@ class _SwipePaneState extends State<_SwipePane> {
       _dragging = true;
       swipe.beginInteraction(this);
     } else if (notification is ScrollEndNotification && _dragging) {
+      // Normally the release already settled in [_onRelease]; this only
+      // catches a drag that ended without a ballistic run.
       _dragging = false;
       final landed =
           _pageController?.page?.round() ?? (swipe.virtualBase + swipe.index);
       swipe.endInteraction(this, landed);
     }
     return false;
+  }
+
+  /// Settles the drag at finger release: the ballistic run created then
+  /// already fixes the landing page, so `on_changed` fires now instead of after
+  /// the snap animation, which keeps running. Later ballistic runs (resize,
+  /// programmatic moves) arrive with no drag in progress and are ignored.
+  void _onRelease(ScrollMetrics position, Simulation? simulation) {
+    if (!_dragging) return;
+    _dragging = false;
+    final swipe = _swipe;
+    if (swipe == null) return;
+    final fallback = swipe.virtualBase + swipe.index;
+    final page = _pageController?.page;
+    final slope = position.viewportDimension * widget.viewportFraction;
+    if (page == null || slope <= 0) {
+      swipe.endInteraction(this, fallback);
+      return;
+    }
+    final rest = simulation == null ? position.pixels : _restOf(simulation);
+    swipe.endInteraction(
+      this,
+      (page + (rest - position.pixels) / slope).round(),
+    );
+  }
+
+  /// Where [simulation] comes to rest.
+  static double _restOf(Simulation simulation) {
+    var t = 1.0;
+    while (!simulation.isDone(t) && t < 1024) {
+      t *= 2;
+    }
+    return simulation.x(t);
   }
 
   @override
@@ -214,6 +248,14 @@ class _SwipePaneState extends State<_SwipePane> {
     final swipe = _swipe;
     if (controller == null || swipe == null) return const SizedBox.shrink();
     final pages = widget.pages;
+    // Snapping is composed here rather than by PageView so the release hook
+    // sits outside it and sees the snap target.
+    final physics = _ReleasePhysics(
+      onBallistic: _onRelease,
+      parent: widget.pageSnapping
+          ? const PageScrollPhysics().applyTo(widget.physics)
+          : widget.physics,
+    );
     // Looping renders an endless builder: virtual page `i` shows `pages[i %
     // n]`, with no item count, so dragging off either end continues into the
     // wrap seam (last→first is forward, not a rewind) and a viewport fraction
@@ -223,8 +265,8 @@ class _SwipePaneState extends State<_SwipePane> {
             controller: controller,
             scrollDirection: widget.scrollDirection,
             reverse: widget.reverse,
-            physics: widget.physics,
-            pageSnapping: widget.pageSnapping,
+            physics: physics,
+            pageSnapping: false,
             padEnds: widget.padEnds,
             itemBuilder: (context, index) => pages[index % pages.length],
             itemCount: null,
@@ -233,8 +275,8 @@ class _SwipePaneState extends State<_SwipePane> {
             controller: controller,
             scrollDirection: widget.scrollDirection,
             reverse: widget.reverse,
-            physics: widget.physics,
-            pageSnapping: widget.pageSnapping,
+            physics: physics,
+            pageSnapping: false,
             padEnds: widget.padEnds,
             children: pages,
           );
@@ -242,5 +284,28 @@ class _SwipePaneState extends State<_SwipePane> {
       onNotification: _onScroll,
       child: pager,
     );
+  }
+}
+
+/// Hands every ballistic run's simulation to [onBallistic] as it is created.
+/// After a drag that is the moment the finger lifts.
+class _ReleasePhysics extends ScrollPhysics {
+  const _ReleasePhysics({required this.onBallistic, super.parent});
+
+  final void Function(ScrollMetrics position, Simulation? simulation)
+  onBallistic;
+
+  @override
+  _ReleasePhysics applyTo(ScrollPhysics? ancestor) =>
+      _ReleasePhysics(onBallistic: onBallistic, parent: buildParent(ancestor));
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    final simulation = super.createBallisticSimulation(position, velocity);
+    onBallistic(position, simulation);
+    return simulation;
   }
 }

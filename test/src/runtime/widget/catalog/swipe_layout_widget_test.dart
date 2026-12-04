@@ -58,6 +58,51 @@ Future<void> _pump(
   ),
 );
 
+/// Two stacked panes over the same layout, so a drag of the first can be
+/// checked against the second.
+Widget _twoPanes(BuildContext context) => Column(
+  children: [
+    for (final name in ['A', 'B'])
+      SizedBox(
+        height: 150,
+        child: Builder(
+          builder: (c) => SwipePaneWidget.build(c, const {}, [
+            for (var i = 0; i < 3; i++) Text('$name$i'),
+          ]),
+        ),
+      ),
+  ],
+);
+
+Future<void> _pumpTwoPanes(
+  WidgetTester tester,
+  Map<String, Object?> props,
+  ActionSink dispatch,
+) => tester.pumpWidget(
+  MaterialApp(
+    home: EngineMetrics(
+      scale: 1.0,
+      child: Center(
+        child: SizedBox(
+          width: 400,
+          height: 300,
+          child: Builder(
+            builder: (context) => SwipeLayoutWidget.build(
+              context,
+              props,
+              const [Builder(builder: _twoPanes)],
+              dispatch,
+            ),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+PageController _pageController(WidgetTester tester, int at) =>
+    tester.widget<PageView>(find.byType(PageView).at(at)).controller!;
+
 SwipeControllerScope _scope(WidgetTester tester) =>
     tester.widget<SwipeControllerScope>(find.byType(SwipeControllerScope));
 
@@ -126,6 +171,139 @@ void main() {
 
         expect(_scope(tester).controller.index, 2);
         await tester.pumpAndSettle(); // flush the pane animation
+      });
+    });
+
+    group('settle on release', () {
+      testWidgets('a drag past half reports on_changed at release, once', (
+        tester,
+      ) async {
+        final sink = _FakeSink();
+        await _pumpTwoPanes(tester, const {
+          'length': 3,
+          'loop': false,
+          'on_changed': 'set_tab',
+        }, sink);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(PageView).first),
+        );
+        await gesture.moveBy(const Offset(-300, 0));
+        await tester.pump();
+        await gesture.up();
+
+        // The landing page is known at release; the snap is still running.
+        expect(sink.calls, [('set_tab', 1)]);
+        expect(_pageController(tester, 0).page, lessThan(0.99));
+
+        await tester.pumpAndSettle();
+
+        expect(sink.calls, [('set_tab', 1)]);
+        expect(_pageController(tester, 0).page, closeTo(1, .001));
+        expect(_pageController(tester, 1).page, closeTo(1, .001));
+      });
+
+      testWidgets('a short fling reports the next page at release', (
+        tester,
+      ) async {
+        final sink = _FakeSink();
+        await _pumpTwoPanes(tester, const {
+          'length': 3,
+          'loop': false,
+          'on_changed': 'set_tab',
+        }, sink);
+
+        await tester.fling(
+          find.byType(PageView).first,
+          const Offset(-80, 0),
+          1500,
+        );
+
+        expect(sink.calls, [('set_tab', 1)]);
+        expect(_pageController(tester, 0).page, lessThan(0.99));
+
+        await tester.pumpAndSettle();
+
+        expect(sink.calls, [('set_tab', 1)]);
+        expect(_pageController(tester, 1).page, closeTo(1, .001));
+      });
+
+      testWidgets('a release short of the threshold reports nothing', (
+        tester,
+      ) async {
+        final sink = _FakeSink();
+        await _pumpTwoPanes(tester, const {
+          'length': 3,
+          'loop': false,
+          'on_changed': 'set_tab',
+        }, sink);
+        final controller = _scope(tester).controller;
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(PageView).first),
+        );
+        await gesture.moveBy(const Offset(-100, 0));
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(sink.calls, isEmpty);
+        expect(controller.index, 0);
+        expect(_pageController(tester, 0).page, closeTo(0, .001));
+      });
+
+      testWidgets('a looping drag back from the first item reports the last', (
+        tester,
+      ) async {
+        final sink = _FakeSink();
+        await _pumpTwoPanes(tester, const {
+          'length': 3,
+          'loop': true,
+          'on_changed': 'set_tab',
+        }, sink);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(PageView).first),
+        );
+        await gesture.moveBy(const Offset(300, 0));
+        await tester.pump();
+        await gesture.up();
+
+        expect(sink.calls, [('set_tab', 2)]);
+
+        await tester.pumpAndSettle();
+
+        expect(sink.calls, [('set_tab', 2)]);
+        expect(_scope(tester).controller.index, 2);
+        expect(find.text('B2'), findsOneWidget);
+      });
+
+      testWidgets('autoplay resumes from the release, not the snap end', (
+        tester,
+      ) async {
+        await _pumpTwoPanes(tester, const {
+          'length': 3,
+          'loop': false,
+          'autoplay_interval': 1000,
+          'autoplay_resume_delay': 50,
+        }, _FakeSink());
+        final controller = _scope(tester).controller;
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(PageView).first),
+        );
+        await gesture.moveBy(const Offset(-300, 0));
+        await tester.pump();
+        expect(controller.isInteracting, isTrue);
+        await gesture.up();
+
+        expect(controller.isInteracting, isFalse);
+        expect(controller.index, 1);
+
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 1100));
+        expect(controller.index, 2); // resumed and ticked once
+        await tester.pumpWidget(const SizedBox());
       });
     });
 

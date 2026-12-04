@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.1
+
+- `swipe_layout` `on_changed` fires when the finger lifts off a dragged
+  `swipe_pane` instead of after the snap animation: the landing page is read
+  from the ballistic run that starts at release, and the snap keeps playing.
+  Still once per gesture and not when the page is unchanged. Other panes and
+  indicators animate to the same page from release, and autoplay's resume
+  delay counts from release. No template contract change.
+
 ## 0.32.0
 
 Fewer GPU passes and filter layers with the same pixels, and two remount
