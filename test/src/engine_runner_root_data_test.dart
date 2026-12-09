@@ -10,6 +10,45 @@ import '../support/engine_harness.dart';
 void main() {
   group('EngineRunner', () {
     group('rootData', () {
+      testWidgets('AC-S2b: set rejects excessive depth atomically', (
+        tester,
+      ) async {
+        Object? value = 0;
+        for (var i = 0; i < 256; i++) {
+          value = [value];
+        }
+        await pumpEngineTemplate(
+          tester,
+          {
+            '_type': 'text',
+            'value': r'${count}:${rejected}',
+            '_on': {'tap': 'wrap'},
+            '_scope': {
+              '_state': {'nested': null, 'count': 0, 'rejected': false},
+              '_action': {
+                'wrap': {
+                  '_type': 'set',
+                  'count': r'${count + 1}',
+                  'nested': r'${[nested]}',
+                  '_error': {
+                    '_': {'_type': 'set', 'rejected': true},
+                  },
+                },
+              },
+            },
+          },
+          rootData: {'nested': value},
+        );
+        await tester.tap(find.text('0:false'));
+        await tester.pumpAndSettle();
+        expect(find.text('1:false'), findsOneWidget);
+
+        await tester.tap(find.text('1:false'));
+        await tester.pumpAndSettle();
+        expect(find.text('1:true'), findsOneWidget);
+        expect(find.text('2:false'), findsNothing);
+      });
+
       testWidgets('rootData overrides a root-state default with the same key', (
         tester,
       ) async {

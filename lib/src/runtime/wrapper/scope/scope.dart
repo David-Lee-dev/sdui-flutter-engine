@@ -137,9 +137,8 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    final seed = widget.config.state;
-    _acceptedSeed = JsonValue.normalizeObject(seed);
-    _env = ScopeEnvironment(seed, scheduler: FlutterCommitScheduler());
+    _acceptedSeed = JsonValue.normalizeObject(widget.config.state);
+    _env = ScopeEnvironment(_acceptedSeed, scheduler: FlutterCommitScheduler());
     _host = ActionHost(actions: widget.actions, env: _env);
     _loading = ValueNotifier(
       _gatesMount &&
@@ -216,7 +215,6 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
       }
     }
     final newSeed = widget.config.state;
-    if (JsonValue.structurallyEqual(_acceptedSeed, newSeed)) return;
     final declared = _env.declaredKeys.toSet();
     if (!setEquals(newSeed.keys.toSet(), declared)) {
       EngineErrors.report(
@@ -233,9 +231,34 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
       );
       return;
     }
-    _acceptedSeed = JsonValue.normalizeObject(newSeed);
+    final accepted = <String, Object?>{};
+    var changed = false;
+    try {
+      for (final entry in newSeed.entries) {
+        final previous = _acceptedSeed[entry.key];
+        if (JsonValue.structurallyEqual(previous, entry.value)) {
+          accepted[entry.key] = previous;
+        } else {
+          accepted[entry.key] = JsonValue.normalize(entry.value);
+          changed = true;
+        }
+      }
+    } on ArgumentError catch (error, stack) {
+      EngineErrors.report(
+        SduiError(
+          scope: SduiErrorScope.scopeReseed,
+          error: error,
+          stack: stack,
+          screenId: _host.screenId,
+        ),
+      );
+      return;
+    }
+    if (!changed) return;
+
     PresenceGroup.settleFrame(context);
-    _env.syncState(newSeed);
+    _env.syncState(accepted);
+    _acceptedSeed = accepted;
   }
 
   @override

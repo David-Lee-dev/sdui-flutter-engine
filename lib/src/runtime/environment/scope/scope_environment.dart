@@ -30,7 +30,7 @@ class ScopeEnvironment implements Environment, StateWriter {
     _listenCache.clear();
   }
 
-  Iterable<String> get declaredKeys => _store.snapshot.keys;
+  Iterable<String> get declaredKeys => _store.keys;
 
   @override
   bool has(String name) => _store.contains(name);

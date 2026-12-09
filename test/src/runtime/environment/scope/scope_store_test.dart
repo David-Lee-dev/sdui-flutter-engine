@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sdui_engine/src/runtime/environment/scope/commit_scheduler.dart';
 import 'package:sdui_engine/src/runtime/environment/scope/scope_store.dart';
@@ -34,6 +36,22 @@ void main() {
         expect(store.read('error'), isNull);
       });
 
+      test('AC-S1a: a listener sees the entire commit', () {
+        final store = ScopeStore({
+          'a': 1,
+          'b': 2,
+          'untouched': [3],
+        });
+        final untouched = store.read('untouched');
+        final observed = <Object?>[];
+        store.subscribe({'a'}).addListener(() {
+          observed.addAll([store.read('a'), store.read('b')]);
+        });
+        store.commit({'a': 4, 'b': 5});
+        expect(observed, [4, 5]);
+        expect(store.read('untouched'), same(untouched));
+      });
+
       test('미선언 키면 StateError, 전체 미커밋', () {
         final store = ScopeStore({'a': 1});
         expect(() => store.commit({'a': 2, 'nope': 9}), throwsStateError);
@@ -49,11 +67,33 @@ void main() {
         expect(store.read('a'), 1);
       });
 
-      test('같은 값 재커밋은 no-op (스냅샷 그대로)', () {
-        final store = ScopeStore({'a': 1});
-        final before = store.snapshot;
-        store.commit({'a': 1});
-        expect(identical(store.snapshot, before), isTrue);
+      test('AC-S3: equal maps retain the stored object and do not notify', () {
+        final store = ScopeStore({
+          'a': {'x': 1, 'y': 2},
+        });
+        final before = store.read('a');
+        var calls = 0;
+        store.subscribe({'a'}).addListener(() => calls++);
+        store.commit({
+          'a': {'y': 2, 'x': 1},
+        });
+        expect(store.read('a'), same(before));
+        expect(calls, 0);
+      });
+
+      test('AC-S2a: only engine-normalized containers reuse identity', () {
+        final store = ScopeStore({
+          'first': {'value': 1},
+          'second': null,
+        });
+        final first = store.read('first');
+        store.commit({'second': first});
+        expect(store.read('second'), same(first));
+
+        final backing = <String, Object?>{'value': 2};
+        store.commit({'second': UnmodifiableMapView(backing)});
+        backing['value'] = 3;
+        expect(store.read('second'), {'value': 2});
       });
 
       test('원본 컬렉션을 나중에 바꿔도 read에 안 샌다', () {
@@ -114,6 +154,23 @@ void main() {
         store.commit({'a': 9});
         expect(aCalls, 1);
         expect(bCalls, 0);
+      });
+
+      test('AC-S4a-index: delivery uses the active matching snapshot', () {
+        final store = ScopeStore({'a': 1, 'b': 2, 'c': 3});
+        final calls = <String>[];
+        late final KeySubscription removed;
+        void onRemoved() => calls.add('removed');
+        store.subscribe({'a', 'b'}).addListener(() {
+          calls.add('both');
+          removed.removeListener(onRemoved);
+          store.subscribe({'a'}).addListener(() => calls.add('new'));
+        });
+        removed = store.subscribe({'b'})..addListener(onRemoved);
+        store.subscribe({'c'}).addListener(() => calls.add('unrelated'));
+
+        store.commit({'a': 4, 'b': 5});
+        expect(calls, ['both']);
       });
 
       test('no-op 커밋은 통지 없음', () {

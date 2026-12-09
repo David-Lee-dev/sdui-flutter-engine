@@ -19,6 +19,7 @@ final class JsonValue {
   static Set<Object> _identityPath() => Set<Object>.identity();
 
   static const _maxDepth = 256;
+  static final _heights = Expando<int>();
 
   static Object? _normalize(Object? input, Set<Object> path, int depth) {
     if (input == null || input is bool || input is String || input is int) {
@@ -35,13 +36,15 @@ final class JsonValue {
       return input;
     }
     if (input is Map || input is List) {
-      if (depth > _maxDepth) {
+      final height = _heights[input];
+      if (depth + (height ?? 0) > _maxDepth) {
         throw ArgumentError.value(
           input,
           'input',
           'JSON nesting too deep (>$_maxDepth)',
         );
       }
+      if (height != null) return input;
       if (!path.add(input)) {
         throw ArgumentError.value(
           input,
@@ -49,19 +52,29 @@ final class JsonValue {
           'cyclic reference is not JSON',
         );
       }
+      var resultHeight = 0;
+      Object? normalizeChild(Object? value) {
+        final child = _normalize(value, path, depth + 1);
+        if (child is Map || child is List) {
+          final childHeight = _heights[child!]! + 1;
+          if (childHeight > resultHeight) resultHeight = childHeight;
+        }
+        return child;
+      }
+
       final Object result;
       if (input is Map) {
         result = Map<String, Object?>.unmodifiable({
           for (final entry in input.entries)
-            _stringKey(entry.key): _normalize(entry.value, path, depth + 1),
+            _stringKey(entry.key): normalizeChild(entry.value),
         });
       } else {
         result = List<Object?>.unmodifiable([
-          for (final element in input as List)
-            _normalize(element, path, depth + 1),
+          for (final element in input as List) normalizeChild(element),
         ]);
       }
       path.remove(input);
+      _heights[result] = resultHeight;
       return result;
     }
     throw ArgumentError.value(

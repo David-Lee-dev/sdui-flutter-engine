@@ -426,6 +426,70 @@ void main() {
       expect(find.text('A'), findsNothing);
     });
 
+    testWidgets('AC-S4a: reseed reuses unchanged accepted seed values', (
+      tester,
+    ) async {
+      final seed = <String, Object?>{
+        'label': 'A',
+        'items': [1],
+      };
+      final key = GlobalKey<ScopeState>();
+      Object? items;
+      Widget tree() => Scope.ofState(
+        seed,
+        key: key,
+        child: Builder(
+          builder: (context) {
+            items = Scope.envOf(context)!.read('items');
+            return const SizedBox();
+          },
+        ),
+      );
+
+      await _pump(tester, tree());
+      final originalItems = items;
+      key.currentState!.set('items', [2]);
+      await _pump(tester, tree());
+      expect(items, [2]);
+
+      seed['label'] = 'B';
+      await _pump(tester, tree());
+      expect(items, same(originalItems));
+    });
+
+    testWidgets('AC-S4c: rejected reseed leaves state eligible for retry', (
+      tester,
+    ) async {
+      final key = GlobalKey<ScopeState>();
+      Object? left;
+      Object? right;
+      Future<void> pumpSeed(Object? a, Object? b) => _pump(
+        tester,
+        Scope.ofState(
+          {'a': a, 'b': b},
+          key: key,
+          child: Builder(
+            builder: (context) {
+              final env = Scope.envOf(context)!;
+              left = env.read('a');
+              right = env.read('b');
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+
+      await pumpSeed(1, 2);
+      await pumpSeed(3, Object());
+      expect(tester.takeException(), isArgumentError);
+      expect([left, right], [1, 2]);
+
+      await pumpSeed(3, 4);
+      expect([left, right], [3, 4]);
+      await pumpSeed(5, 6);
+      expect([left, right], [5, 6]);
+    });
+
     testWidgets('키셋이 달라진 seed는 격리한다 — 크래시 없이 보고하고 옛 상태 유지', (tester) async {
       // 스키마 교체(키 추가·제거)는 remount 계약(템플릿 revision key) 위반 — reseed를 스킵하고
       // FlutterError.reportError로 시끄럽게 보고한다. didUpdateWidget에서 StateError로 터지면 안 된다.
