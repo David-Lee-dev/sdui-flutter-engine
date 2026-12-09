@@ -39,7 +39,9 @@ Widget _app(Map<String, Object?> template) => Directionality(
   child: Align(
     alignment: Alignment.topLeft,
     child: NodeBuilder.build(
-      TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template)),
+      TemplateCompiler.buildRoot(
+        TemplateParser.buildUiTree(template),
+      ).directive,
     ),
   ),
 );

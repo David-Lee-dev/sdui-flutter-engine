@@ -9,6 +9,9 @@ abstract class Environment {
 
   Environment? get parent;
 
+  /// Whether rebuilding this frame leaves its underlying binding owner intact.
+  bool get isTransientFrame => false;
+
   bool has(String name);
 
   Object? read(String name);

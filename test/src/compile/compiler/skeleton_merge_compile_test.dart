@@ -6,7 +6,7 @@ import 'package:sdui_engine/src/compile/template_validator.dart';
 import 'package:sdui_engine/src/ir/model/directive/_base.dart';
 
 Directive _compile(Map<String, Object?> template) =>
-    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template));
+    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template)).directive;
 
 Matcher _fails(String message, {String? at}) => throwsA(
   isA<InvalidTemplateException>()

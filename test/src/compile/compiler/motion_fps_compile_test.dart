@@ -4,7 +4,7 @@ import 'package:sdui_engine/src/compile/template_parser.dart';
 import 'package:sdui_engine/src/ir/model/directive/_base.dart';
 
 Directive _compile(Map<String, Object?> template) =>
-    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template));
+    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template)).directive;
 
 MorphDirective _morph(Map<String, Object?> morph) =>
     _compile({'_type': 'text', 'value': r'${n}', '_morph': morph})

@@ -12,6 +12,10 @@ import 'package:sdui_engine/src/runtime/wrapper/scope/skeleton_scope.dart';
 import 'package:sdui_engine/src/compile/compiler/template_compiler.dart';
 import 'package:sdui_engine/src/compile/template_parser.dart';
 
+import 'package:sdui_engine/src/ir/model/directive/_base.dart';
+import 'package:sdui_engine/src/runtime/wrapper/scope/morph_scope.dart';
+import 'package:sdui_engine/src/runtime/wrapper/scope/press_scope.dart';
+
 /// 매 plan 호출의 `speed` 인자를 기록하는 테스트 motion — 상태 변경이 인자 재해석을 유발하는지 관찰.
 ///
 /// plan은 `MotionWrapper`의 initState·didUpdateWidget마다 불린다. PlainObserver가 `_motion`
@@ -45,6 +49,48 @@ Future<void> _pump(WidgetTester tester, Widget widget) => tester.pumpWidget(
 
 void main() {
   group('Scope', () {
+    for (final wrapper in ['morph', 'press']) {
+      testWidgets(
+        'nested scope observers stay stable during $wrapper rebuild',
+        (tester) async {
+          var observerBuilds = 0;
+          final child = Scope.ofState(
+            const {'local': 1},
+            child: Builder(
+              builder: (context) {
+                observerBuilds++;
+                final env = Scope.envOf(context)!;
+                return Text('${env.read("local")}');
+              },
+            ),
+          );
+
+          Widget wrap(int target) {
+            if (wrapper == 'press') {
+              return PressScope(name: 'pressed$target', child: child);
+            }
+            final directive =
+                TemplateCompiler.buildDirectiveTree(
+                      TemplateParser.buildUiTree({
+                        '_type': 'text',
+                        '_morph': {'_as': 'n', '_to': target},
+                      }),
+                    )
+                    as MorphDirective;
+            return MorphScope(directive: directive, child: child);
+          }
+
+          await _pump(tester, wrap(1));
+          expect(find.text('1'), findsOneWidget);
+          expect(observerBuilds, 1);
+
+          await _pump(tester, wrap(2));
+          await tester.pumpAndSettle();
+          expect(observerBuilds, 1);
+        },
+      );
+    }
+
     testWidgets('a compiled skeleton scope installs a SkeletonScope boundary', (
       tester,
     ) async {

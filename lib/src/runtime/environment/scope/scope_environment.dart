@@ -30,11 +30,6 @@ class ScopeEnvironment extends Environment implements StateWriter {
   @override
   Environment? get parent => _parent;
 
-  set parent(Environment? value) {
-    if (identical(_parent, value)) return;
-    updateParent(value);
-  }
-
   void updateParent(Environment? value) {
     _parent = value;
     _listenCache.clear();

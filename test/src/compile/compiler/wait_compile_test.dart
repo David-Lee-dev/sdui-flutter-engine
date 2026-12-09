@@ -5,7 +5,7 @@ import 'package:sdui_engine/src/compile/template_parser.dart';
 import 'package:sdui_engine/src/compile/template_validator.dart';
 
 void compileWait(Map<String, Object?> command, {bool requires = true}) {
-  final tree = TemplateCompiler.buildRoot(
+  final result = TemplateCompiler.buildRoot(
     TemplateParser.buildUiTree({
       '_type': 'text',
       if (requires) '_requires': ['wait_v1'],
@@ -16,7 +16,7 @@ void compileWait(Map<String, Object?> command, {bool requires = true}) {
       'value': 'ready',
     }),
   );
-  TemplateValidator.validate(tree, {});
+  TemplateValidator.validate(result.directive, {});
 }
 
 void main() {
@@ -96,13 +96,16 @@ void main() {
     );
   });
   test('CAP-AC7', () {
-    final root = TemplateCompiler.buildRoot(
+    final result = TemplateCompiler.buildRoot(
       TemplateParser.buildUiTree({
         '_type': 'circular_progress_indicator',
         'stroke_cap': 'round',
       }),
     );
-    expect(() => TemplateValidator.validate(root, {}), returnsNormally);
+    expect(
+      () => TemplateValidator.validate(result.directive, {}),
+      returnsNormally,
+    );
   });
   test('CAP-AC8', () {
     expect(

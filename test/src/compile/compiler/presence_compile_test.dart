@@ -6,7 +6,7 @@ import 'package:sdui_engine/src/ir/model/directive/_base.dart';
 import 'package:sdui_engine/src/ir/model/presence_config.dart';
 
 Directive _compile(Map<String, Object?> template) =>
-    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template));
+    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template)).directive;
 
 final _throwsInvalid = throwsA(isA<InvalidTemplateException>());
 

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/widgets.dart' hide Action;
 
 import 'package:sdui_engine/src/ir/model/action/command.dart';
@@ -22,18 +22,30 @@ import 'package:sdui_engine/src/ir/model/scope_config.dart';
 import 'package:sdui_engine/src/ir/model/skeleton_style_override.dart';
 
 class _ScopeLayer extends InheritedWidget {
-  const _ScopeLayer({required this.env, this.routing, required super.child});
+  _ScopeLayer({required this.env, required super.child})
+    : _owners = env.observesPaths || env.globalRoot != null
+          ? [
+              for (
+                Environment? layer = env;
+                layer != null;
+                layer = layer.parent
+              )
+                if (!layer.isTransientFrame) layer,
+            ]
+          : const [];
+
+  // Capture actual owner identities for gated subscriptions that must rebind
+  // on reparenting. Morph and press frames can be recreated during a build.
+  final List<Environment> _owners;
 
   final Environment env;
 
-  final Object? routing;
-
-  static _ScopeLayer? of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_ScopeLayer>();
+  static Environment? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ScopeLayer>()?.env;
 
   @override
   bool updateShouldNotify(_ScopeLayer oldWidget) =>
-      env != oldWidget.env || routing != oldWidget.routing;
+      env != oldWidget.env || !listEquals(_owners, oldWidget._owners);
 }
 
 class _ActionLayer extends InheritedWidget {
@@ -104,8 +116,7 @@ class Scope extends StatefulWidget {
   final Widget child;
 
   /// Returns the nearest engine environment visible from [context].
-  static Environment? envOf(BuildContext context) =>
-      _ScopeLayer.of(context)?.env;
+  static Environment? envOf(BuildContext context) => _ScopeLayer.of(context);
 
   /// Inserts [env] without creating another state or action owner.
   static Widget provideEnv({required Environment env, required Widget child}) =>
@@ -132,14 +143,9 @@ class _RetainedLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final layer = _ScopeLayer.of(context);
-    final outer = layer?.env ?? MapEnvironment.empty;
+    final outer = _ScopeLayer.of(context) ?? MapEnvironment.empty;
     final slot = PresenceScope.handleOf(context);
-    return _ScopeLayer(
-      env: slot?.view(outer) ?? outer,
-      routing: layer?.routing,
-      child: child,
-    );
+    return _ScopeLayer(env: slot?.view(outer) ?? outer, child: child);
   }
 }
 
@@ -153,8 +159,7 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
   late Map<String, Object?> _acceptedSeed;
 
   bool _observerRegistered = false;
-  Object _routing = Object();
-  Object? _parentRouting = Object();
+  GlobalEnvironment? _global;
 
   @override
   void initState() {
@@ -203,17 +208,20 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
     _lifecycle.visibilityChanged(_isVisible());
   }
 
-  void _rebindEnvironment({bool force = false}) {
+  void _rebindEnvironment() {
     final outer = _ScopeLayer.of(context);
-    final routing = outer?.routing ?? outer?.env;
-    if (!force && identical(_parentRouting, routing)) return;
-    _parentRouting = routing;
-    _routing = Object();
-    _env.updateParent(
-      widget.pathObservation == null
-          ? outer?.env
-          : GlobalEnvironment(widget.globalStateRoot, parent: outer?.env),
-    );
+    if (widget.pathObservation == null) {
+      _global = null;
+      _env.updateParent(outer);
+      return;
+    }
+    final root = widget.globalStateRoot;
+    if (_global == null || _global!.globalRoot != root) {
+      _global = GlobalEnvironment(root, parent: outer);
+    } else {
+      _global!.parent = outer;
+    }
+    _env.updateParent(_global);
   }
 
   bool _isVisible() {
@@ -235,7 +243,7 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
     if (widget.pathObservation != oldWidget.pathObservation ||
         widget.globalStateRoot != oldWidget.globalStateRoot) {
       _env.pathObservation = widget.pathObservation;
-      _rebindEnvironment(force: true);
+      _rebindEnvironment();
     }
     if (!identical(widget.lifecycle, oldWidget.lifecycle)) {
       _lifecycle
@@ -332,7 +340,6 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
     final style = widget.skeletonStyle;
     return _ScopeLayer(
       env: _env,
-      routing: _routing,
       child: _ActionLayer(
         host: _host,
         child: style == null

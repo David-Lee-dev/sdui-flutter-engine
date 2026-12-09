@@ -68,7 +68,7 @@ void main() {
   test('until watches ancestors through an event shadow in background', () {
     fakeAsync((clock) {
       final parent = ScopeEnvironment({'ready': false});
-      env.parent = parent;
+      env.updateParent(parent);
       var evaluations = 0;
       FunctionRegistry.register('observe', (args) {
         evaluations++;
@@ -109,7 +109,7 @@ void main() {
       parent.commit({'ready': false});
       expect(evaluations, 2);
       host.dispose();
-      env.parent = null;
+      env.updateParent(null);
       parent.dispose();
     });
   });

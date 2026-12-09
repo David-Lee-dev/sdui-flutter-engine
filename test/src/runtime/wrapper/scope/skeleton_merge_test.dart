@@ -44,7 +44,9 @@ Widget _app(Map<String, Object?> template) => MaterialApp(
       child: Align(
         alignment: Alignment.topLeft,
         child: NodeBuilder.build(
-          TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template)),
+          TemplateCompiler.buildRoot(
+            TemplateParser.buildUiTree(template),
+          ).directive,
         ),
       ),
     ),

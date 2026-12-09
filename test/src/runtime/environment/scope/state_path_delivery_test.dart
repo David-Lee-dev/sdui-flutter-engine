@@ -108,7 +108,9 @@ void main() {
           )
           .addListener(() => calls.add(key));
     }
-    store.subscribe({'a'}).addListener(() => calls.add('parent'));
+    store
+        .subscribePaths(DependencyPaths.fromRoots({'a'}))
+        .addListener(() => calls.add('parent'));
     store
         .subscribePaths(Expression.compile('a.rows[0].id').paths)
         .addListener(() => calls.add('row'));

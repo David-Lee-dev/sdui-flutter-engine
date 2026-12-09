@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sdui_engine/src/compile/compile.dart';
 import 'package:sdui_engine/src/compile/invalid_template_exception.dart';
@@ -5,6 +7,18 @@ import 'package:sdui_engine/src/compile/schema/builtin_language.dart';
 import 'package:sdui_engine/src/compile/schema/language_catalog.dart';
 
 void main() {
+  test('compile consumes the root feature list once', () {
+    final requires = _FeatureList(['global_state_v1', 'state_path_v1']);
+    final compiled = Compile.build({
+      '_requires': requires,
+      '_type': 'text',
+      'value': r'${global.wallet}',
+    }, const {});
+    expect(compiled.features, {'global_state_v1', 'state_path_v1'});
+    expect(compiled.globalStateRoot, 'global');
+    expect(requires.iterations, 1);
+  });
+
   test('AC-G7 global root cannot be shadowed or bound for write-back', () {
     final text = {'_type': 'text', 'value': 'label'};
     Map<String, Object?> wrap(Map<String, Object?> props) => {
@@ -94,6 +108,32 @@ void main() {
     expect(() => Compile.build(cases.first, const {}), returnsNormally);
   });
 
+  test('ungated handler validation reports the legacy scope path', () {
+    expect(
+      () => Compile.build({
+        '_type': 'text',
+        'value': 'mount',
+        '_scope': {
+          '_state': {'local': 0},
+          '_action': {
+            'go': {
+              '_type': 'set',
+              'local': 1,
+              '_then': {'_type': 'set', 'missing': 2},
+            },
+          },
+        },
+      }, const {}),
+      throwsA(
+        isA<InvalidTemplateException>().having(
+          (error) => error.path,
+          'path',
+          'root',
+        ),
+      ),
+    );
+  });
+
   test('AC-G9 detects gated set syntax inside nested dismiss flows', () {
     Map<String, Object?> template(List<String> requires, String key) => {
       '_type': 'text',
@@ -141,4 +181,32 @@ void main() {
       returnsNormally,
     );
   });
+}
+
+final class _FeatureList extends ListBase<String> {
+  _FeatureList(this._values);
+
+  final List<String> _values;
+  int iterations = 0;
+
+  @override
+  Iterator<String> get iterator {
+    iterations++;
+    return _values.iterator;
+  }
+
+  @override
+  bool contains(Object? element) => _values.contains(element);
+
+  @override
+  int get length => _values.length;
+
+  @override
+  set length(int value) => _values.length = value;
+
+  @override
+  String operator [](int index) => _values[index];
+
+  @override
+  void operator []=(int index, String value) => _values[index] = value;
 }

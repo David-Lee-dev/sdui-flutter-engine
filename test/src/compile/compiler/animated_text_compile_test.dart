@@ -5,7 +5,7 @@ import 'package:sdui_engine/src/compile/template_parser.dart';
 import 'package:sdui_engine/src/compile/template_validator.dart';
 
 void _compile(Map<String, Object?> node, {bool requires = true}) {
-  final tree = TemplateCompiler.buildRoot(
+  final result = TemplateCompiler.buildRoot(
     TemplateParser.buildUiTree({
       if (requires) '_requires': ['animated_text_v1'],
       '_type': 'column',
@@ -15,7 +15,7 @@ void _compile(Map<String, Object?> node, {bool requires = true}) {
       '_children': [node],
     }),
   );
-  TemplateValidator.validate(tree, {});
+  TemplateValidator.validate(result.directive, {});
 }
 
 Matcher _fails(String message) => throwsA(

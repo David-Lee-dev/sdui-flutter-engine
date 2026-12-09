@@ -53,9 +53,9 @@ final class Compile {
         ? (Map<String, Object?>.of(template)..remove('_transition'))
         : template;
     final node = TemplateParser.buildUiTree(root);
-    final directive = TemplateCompiler.buildRoot(node, catalog: language);
-    final features = Set<String>.unmodifiable(
-      (root['_requires'] as List<Object?>? ?? const []).whereType<String>(),
+    final (:directive, :features) = TemplateCompiler.buildRoot(
+      node,
+      catalog: language,
     );
     final globalRoot = features.contains(BuiltinLanguage.globalStateFeature)
         ? language.globalStateRoot

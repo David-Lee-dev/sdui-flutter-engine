@@ -25,9 +25,6 @@ final class ScopeStore {
   bool contains(String key) => _values.containsKey(key);
   Object? read(String key) => _values[key];
 
-  KeySubscription subscribe(Set<String> keys) =>
-      subscribePaths(DependencyPaths.fromRoots(keys));
-
   KeySubscription subscribePaths(DependencyPaths paths) =>
       KeySubscription._(this, paths, _nextSubscription++);
 

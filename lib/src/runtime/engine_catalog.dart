@@ -19,10 +19,10 @@ final class EngineCatalog {
   const EngineCatalog._();
 
   /// Freezes all extension registries after boot-time registration completes.
-  static void freeze() {
+  static void freeze({String? globalStateRoot}) {
     WidgetFactory.freeze();
     DriverRegistry.freeze();
-    WidgetSchemaRegistry.freeze();
+    WidgetSchemaRegistry.freeze(globalStateRoot: globalStateRoot);
     CommandSchemaRegistry.freeze();
     MotionFactory.freeze();
     PageTransitionFactory.freeze();

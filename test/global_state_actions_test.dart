@@ -87,6 +87,44 @@ void main() {
     },
   );
 
+  testWidgets(
+    'mixed set preserves a sibling local write while awaiting global',
+    (tester) async {
+      final backend = ControlledGlobalState({'wallet': 0});
+      addTearDown(backend.source.close);
+      final hold = Completer<void>();
+      backend.beforeWrite = () => hold.future;
+      bootGlobalState(backend);
+      await pumpEngineTemplate(tester, {
+        '_requires': ['global_state_v1', 'state_path_v1'],
+        '_type': 'text',
+        'value': r'${form.x}:${form.y}',
+        '_on': {'tap': 'dispatch'},
+        '_scope': {
+          '_state': {
+            'form': {'x': 0, 'y': 0},
+          },
+          '_action': {
+            'dispatch': [
+              [
+                {'_type': 'set', 'global.wallet': 1, 'form.x': 2},
+                {'_type': 'set', 'form.y': 3},
+              ],
+            ],
+          },
+        },
+      });
+      await tester.tap(find.text('0:0'));
+      await tester.pump();
+      expect(find.text('0:3'), findsOneWidget);
+      expect(Engine.globalState.read('wallet'), 0);
+      hold.complete();
+      await tester.pump();
+      expect(find.text('2:3'), findsOneWidget);
+      expect(Engine.globalState.read('wallet'), 1);
+    },
+  );
+
   for (final result in ['success', 'failure', 'clear', 'invalid']) {
     testWidgets('AC-G5-mixed-$result preserves atomic command outcome', (
       tester,

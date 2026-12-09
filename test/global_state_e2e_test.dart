@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart' show Curves, Offset, SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sdui_engine/src/compile/compile.dart';
 import 'package:sdui_engine/src/compile/invalid_template_exception.dart';
+import 'package:sdui_engine/src/compile/schema/widget_schema_registry.dart';
 import 'package:sdui_engine/src/runtime/engine_registries.dart';
 import 'package:sdui_engine/testing.dart';
 
@@ -26,6 +27,43 @@ void main() {
       }, const {}),
       returnsNormally,
     );
+  });
+
+  test('compile registry reset restores the default global root', () {
+    final backend = ControlledGlobalState();
+    addTearDown(backend.source.close);
+    bootGlobalState(backend, root: 'shared');
+    const template = {
+      '_requires': ['global_state_v1'],
+      '_type': 'text',
+      'value': 'root',
+    };
+    expect(Compile.build(template, const {}).globalStateRoot, 'shared');
+
+    WidgetSchemaRegistry.reset();
+
+    expect(Compile.build(template, const {}).globalStateRoot, 'global');
+  });
+
+  testWidgets('global membership does not enumerate backend keys', (
+    tester,
+  ) async {
+    final backend = ControlledGlobalState({'wallet': false});
+    addTearDown(backend.source.close);
+    bootGlobalState(backend);
+    await pumpEngineTemplate(tester, {
+      '_requires': ['global_state_v1'],
+      '_type': 'text',
+      'value': r'${"wallet" in global}:${"missing" in global}',
+    });
+
+    expect(find.text('true:false'), findsOneWidget);
+    expect(backend.keyEnumerations, 0);
+
+    await Engine.globalState.write({'wallet': null});
+    await tester.pump();
+    expect(find.text('false:false'), findsOneWidget);
+    expect(backend.keyEnumerations, 0);
   });
 
   testWidgets('AC-G4 global map lookup, membership, length and list source', (
@@ -305,6 +343,65 @@ void main() {
       expect(find.text('1'), findsOneWidget);
     },
   );
+  testWidgets('ungated anchor flight resolves outer state', (tester) async {
+    await pumpEngineTemplate(tester, {
+      '_type': 'anchor_scope',
+      'id': 'rewards',
+      '_scope': {
+        '_state': {'reward': 5},
+      },
+      'items': {
+        'coin': {'_type': 'text', 'value': r'+${reward}'},
+      },
+      '_child': {'_type': 'text', 'value': 'scope'},
+    });
+    final anchor = EngineRegistryScope.of(
+      tester.element(find.text('scope')),
+    )!.anchorScopes.resolve(null)!;
+    unawaited(
+      anchor.launch(
+        item: 'coin',
+        from: Offset.zero,
+        to: const Offset(30, 30),
+        duration: const Duration(seconds: 1),
+        curve: Curves.linear,
+      ),
+    );
+    await tester.pump();
+    expect(find.text('+5'), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('anchor flight with missing global gate logs and stays a no-op', (
+    tester,
+  ) async {
+    final backend = ControlledGlobalState({'wallet': 'ready'});
+    addTearDown(backend.source.close);
+    final logs = <String>[];
+    bootGlobalState(backend, root: 'shared', logOutput: logs.add);
+    await pumpEngineTemplate(tester, {
+      '_type': 'anchor_scope',
+      'id': 'rewards',
+      'items': {
+        'invalid': {'_type': 'text', 'value': r'invalid=${shared.wallet}'},
+      },
+      '_child': {'_type': 'text', 'value': 'scope'},
+    });
+    final anchor = EngineRegistryScope.of(
+      tester.element(find.text('scope')),
+    )!.anchorScopes.resolve('rewards')!;
+    await anchor.launch(
+      item: 'invalid',
+      from: Offset.zero,
+      to: const Offset(30, 30),
+      duration: const Duration(seconds: 1),
+      curve: Curves.linear,
+    );
+    await tester.pump();
+    expect(find.textContaining('invalid='), findsNothing);
+    expect(logs, contains(contains('Declare "global_state_v1" on the item')));
+  });
+
   testWidgets('AC-G8 and AC-G14a anchor flight has its own custom-root gate', (
     tester,
   ) async {
@@ -323,7 +420,12 @@ void main() {
             '_type': 'text',
             'value': r'flight=${shared.wallet}',
           },
-          'invalid': {'_type': 'text', 'value': r'invalid=${shared.wallet}'},
+          'legacy': {'_type': 'text', 'value': r'legacy=${shared.wallet}'},
+          'invalid': {
+            '_requires': ['global_state_v1'],
+            '_type': 'text',
+            'value': r'invalid=${undeclared}',
+          },
         },
         '_child': {'_type': 'text', 'value': 'scope'},
       },
@@ -345,6 +447,17 @@ void main() {
     );
     await tester.pump();
     expect(find.text('flight=ready'), findsOneWidget);
+    unawaited(
+      anchor.launch(
+        item: 'legacy',
+        from: Offset.zero,
+        to: const Offset(30, 30),
+        duration: const Duration(seconds: 1),
+        curve: Curves.linear,
+      ),
+    );
+    await tester.pump();
+    expect(find.text('legacy=legacy'), findsOneWidget);
     await anchor.launch(
       item: 'invalid',
       from: Offset.zero,

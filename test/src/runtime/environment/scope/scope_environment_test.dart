@@ -30,7 +30,7 @@ void main() {
         // scope가 reparent될 때마다 store 구독 리스트에 죽은 구독이 쌓인다.
         final env = ScopeEnvironment({'a': 1});
         final before = env.listen({'a'});
-        env.parent = const MapEnvironment({'x': 0});
+        env.updateParent(const MapEnvironment({'x': 0}));
         final after = env.listen({'a'});
         expect(identical(before, after), isTrue);
       });

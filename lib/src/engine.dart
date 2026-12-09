@@ -96,7 +96,6 @@ final class Engine {
       );
     }
     GlobalStateSession.validate(globalState, globalStateRoot);
-    WidgetSchemaRegistry.globalStateRoot = globalStateRoot;
     if (globalState != null) GlobalStateSession.install(globalState);
     if (debugLogLevel != null) {
       EngineLog.configure(minLevel: debugLogLevel, colors: true);
@@ -128,7 +127,7 @@ final class Engine {
     // catalog (or throw on post-freeze seeding).
     WidgetFactory.ensureRegistered();
     DriverRegistry.ensureRegistered();
-    EngineCatalog.freeze();
+    EngineCatalog.freeze(globalStateRoot: globalStateRoot);
     _catalog = snapshotCatalog();
     // Shaders load in the background: shapes paint with the Path fallback
     // until their program is ready, so boot never waits on it.
@@ -166,7 +165,6 @@ final class Engine {
   /// Clears the boot-time catalog so tests can initialize again.
   static void resetForTest() {
     _catalog = null;
-    WidgetSchemaRegistry.globalStateRoot = 'global';
     GlobalStateSession.reset();
   }
 

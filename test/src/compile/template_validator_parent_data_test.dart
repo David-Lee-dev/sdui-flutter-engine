@@ -8,7 +8,7 @@ import 'package:sdui_engine/src/ir/model/layout_protocol.dart';
 import 'package:sdui_engine/src/runtime/widget/factory.dart';
 
 void _validate(Map<String, Object?> template) => TemplateValidator.validate(
-  TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template)),
+  TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template)).directive,
   {'items'},
 );
 

@@ -5,7 +5,7 @@ import 'package:sdui_engine/src/compile/template_parser.dart';
 import 'package:sdui_engine/src/ir/model/directive/_base.dart';
 
 Directive _compile(Map<String, Object?> template) =>
-    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template));
+    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template)).directive;
 
 Map<String, Object?> _root({List<String> requires = const []}) => {
   if (requires.isNotEmpty) '_requires': requires,

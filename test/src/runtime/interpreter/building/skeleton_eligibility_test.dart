@@ -13,7 +13,9 @@ import 'package:sdui_engine/src/runtime/wrapper/scope/skeleton_scope.dart';
 
 /// Compiles [template] and validates it, as a mount does.
 Directive _compile(Map<String, Object?> template) {
-  final root = TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template));
+  final root = TemplateCompiler.buildRoot(
+    TemplateParser.buildUiTree(template),
+  ).directive;
   TemplateValidator.validate(root, {});
   return root;
 }
@@ -122,7 +124,7 @@ void main() {
             },
           ],
         }),
-      );
+      ).directive;
       await tester.pumpWidget(_host(NodeBuilder.build(root)));
 
       expect(tester.takeException(), isNull);

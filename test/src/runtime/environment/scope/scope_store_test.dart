@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sdui_engine/src/ir/expression.dart';
 import 'package:sdui_engine/src/runtime/environment/scope/commit_scheduler.dart';
 import 'package:sdui_engine/src/runtime/environment/scope/scope_store.dart';
 
@@ -44,7 +45,7 @@ void main() {
         });
         final untouched = store.read('untouched');
         final observed = <Object?>[];
-        store.subscribe({'a'}).addListener(() {
+        store.subscribePaths(DependencyPaths.fromRoots({'a'})).addListener(() {
           observed.addAll([store.read('a'), store.read('b')]);
         });
         store.commit({'a': 4, 'b': 5});
@@ -73,7 +74,9 @@ void main() {
         });
         final before = store.read('a');
         var calls = 0;
-        store.subscribe({'a'}).addListener(() => calls++);
+        store
+            .subscribePaths(DependencyPaths.fromRoots({'a'}))
+            .addListener(() => calls++);
         store.commit({
           'a': {'y': 2, 'x': 1},
         });
@@ -125,7 +128,9 @@ void main() {
       test('{a} 구독자는 {b} 커밋에 안 깨어난다', () {
         final store = ScopeStore({'a': 1, 'b': 2});
         var calls = 0;
-        store.subscribe({'a'}).addListener(() => calls++);
+        store
+            .subscribePaths(DependencyPaths.fromRoots({'a'}))
+            .addListener(() => calls++);
         store.commit({'b': 9});
         expect(calls, 0);
       });
@@ -133,7 +138,9 @@ void main() {
       test('{a} 구독자는 {a} 커밋에 한 번 깨어난다', () {
         final store = ScopeStore({'a': 1, 'b': 2});
         var calls = 0;
-        store.subscribe({'a'}).addListener(() => calls++);
+        store
+            .subscribePaths(DependencyPaths.fromRoots({'a'}))
+            .addListener(() => calls++);
         store.commit({'a': 9});
         expect(calls, 1);
       });
@@ -141,7 +148,9 @@ void main() {
       test('{a,b} 구독자는 다중키 커밋에도 정확히 1회', () {
         final store = ScopeStore({'a': 1, 'b': 2});
         var calls = 0;
-        store.subscribe({'a', 'b'}).addListener(() => calls++);
+        store
+            .subscribePaths(DependencyPaths.fromRoots({'a', 'b'}))
+            .addListener(() => calls++);
         store.commit({'a': 9, 'b': 8});
         expect(calls, 1);
       });
@@ -149,8 +158,12 @@ void main() {
       test('두 독립 구독이 각자 해당될 때 1회씩', () {
         final store = ScopeStore({'a': 1, 'b': 2});
         var aCalls = 0, bCalls = 0;
-        store.subscribe({'a'}).addListener(() => aCalls++);
-        store.subscribe({'b'}).addListener(() => bCalls++);
+        store
+            .subscribePaths(DependencyPaths.fromRoots({'a'}))
+            .addListener(() => aCalls++);
+        store
+            .subscribePaths(DependencyPaths.fromRoots({'b'}))
+            .addListener(() => bCalls++);
         store.commit({'a': 9});
         expect(aCalls, 1);
         expect(bCalls, 0);
@@ -161,13 +174,20 @@ void main() {
         final calls = <String>[];
         late final KeySubscription removed;
         void onRemoved() => calls.add('removed');
-        store.subscribe({'a', 'b'}).addListener(() {
-          calls.add('both');
-          removed.removeListener(onRemoved);
-          store.subscribe({'a'}).addListener(() => calls.add('new'));
-        });
-        removed = store.subscribe({'b'})..addListener(onRemoved);
-        store.subscribe({'c'}).addListener(() => calls.add('unrelated'));
+        store.subscribePaths(DependencyPaths.fromRoots({'a', 'b'})).addListener(
+          () {
+            calls.add('both');
+            removed.removeListener(onRemoved);
+            store
+                .subscribePaths(DependencyPaths.fromRoots({'a'}))
+                .addListener(() => calls.add('new'));
+          },
+        );
+        removed = store.subscribePaths(DependencyPaths.fromRoots({'b'}))
+          ..addListener(onRemoved);
+        store
+            .subscribePaths(DependencyPaths.fromRoots({'c'}))
+            .addListener(() => calls.add('unrelated'));
 
         store.commit({'a': 4, 'b': 5});
         expect(calls, ['both']);
@@ -176,7 +196,9 @@ void main() {
       test('no-op 커밋은 통지 없음', () {
         final store = ScopeStore({'a': 1});
         var calls = 0;
-        store.subscribe({'a'}).addListener(() => calls++);
+        store
+            .subscribePaths(DependencyPaths.fromRoots({'a'}))
+            .addListener(() => calls++);
         store.commit({'a': 1}); // 같은 값
         expect(calls, 0);
       });
@@ -187,7 +209,9 @@ void main() {
         final scheduler = _HoldingScheduler();
         final store = ScopeStore({'a': 1, 'b': 2}, scheduler: scheduler);
         var calls = 0;
-        store.subscribe({'a', 'b'}).addListener(() => calls++);
+        store
+            .subscribePaths(DependencyPaths.fromRoots({'a', 'b'}))
+            .addListener(() => calls++);
 
         store.commit({'a': 9}); // 스케줄러가 붙잡음
         expect(calls, 0);

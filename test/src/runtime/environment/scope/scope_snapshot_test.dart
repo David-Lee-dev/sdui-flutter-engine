@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sdui_engine/src/ir/expression.dart';
 import 'package:sdui_engine/src/contract/json_value.dart';
 import 'package:sdui_engine/src/runtime/environment/scope/scope_store.dart';
 
@@ -69,7 +70,9 @@ void main() {
         });
         final before = store.read('a');
         var calls = 0;
-        store.subscribe({'a'}).addListener(() => calls++);
+        store
+            .subscribePaths(DependencyPaths.fromRoots({'a'}))
+            .addListener(() => calls++);
         store.commit(const {});
         expect(store.read('a'), same(before));
         expect(calls, 0);

@@ -143,7 +143,6 @@ class ActionCompiler {
           ? _flow(node['_always'], '$path/_always')
           : null,
       background: background,
-      path: path,
     );
   }
 

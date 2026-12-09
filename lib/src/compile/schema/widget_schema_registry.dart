@@ -14,7 +14,9 @@ final class WidgetSchemaRegistry {
   };
   static bool _frozen = false;
 
-  static String globalStateRoot = 'global';
+  static String _globalStateRoot = 'global';
+
+  static String get globalStateRoot => _globalStateRoot;
 
   /// Returns whether [type] has a registered schema.
   static bool knows(String type) => _schemas.containsKey(type);
@@ -42,12 +44,21 @@ final class WidgetSchemaRegistry {
     }
   }
 
-  /// Prevents subsequent schema registration.
-  static void freeze() => _frozen = true;
+  /// Locks the compile-time root and prevents subsequent schema registration.
+  static void freeze({String? globalStateRoot}) {
+    if (_frozen &&
+        globalStateRoot != null &&
+        globalStateRoot != _globalStateRoot) {
+      throw StateError('WidgetSchemaRegistry is already frozen.');
+    }
+    _globalStateRoot = globalStateRoot ?? _globalStateRoot;
+    _frozen = true;
+  }
 
   /// Clears every schema and unfreezes the registry.
   static void reset() {
     _frozen = false;
+    _globalStateRoot = 'global';
     _schemas
       ..clear()
       ..addAll(BuiltinLanguage.widgets);

@@ -6,7 +6,7 @@ import 'package:sdui_engine/src/compile/template_validator.dart';
 import 'package:sdui_engine/src/ir/model/directive/_base.dart';
 
 Directive _compile(Map<String, Object?> template) =>
-    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template));
+    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template)).directive;
 
 void _validate(Map<String, Object?> template) =>
     TemplateValidator.validate(_compile(template), const {});

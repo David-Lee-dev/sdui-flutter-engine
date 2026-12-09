@@ -61,6 +61,9 @@ class _PressEnvironment extends Environment {
   });
 
   @override
+  bool get isTransientFrame => true;
+
+  @override
   final Environment? parent;
   final String name;
   final ValueListenable<bool> down;

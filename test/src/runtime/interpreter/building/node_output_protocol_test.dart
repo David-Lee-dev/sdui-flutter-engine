@@ -12,7 +12,7 @@ import 'package:sdui_engine/src/runtime/widget/factory.dart';
 import 'package:sdui_engine/src/runtime/wrapper/scope/scope.dart';
 
 Directive _compile(Map<String, Object?> template) =>
-    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template));
+    TemplateCompiler.buildRoot(TemplateParser.buildUiTree(template)).directive;
 
 Widget _host(Widget child) => Directionality(
   textDirection: TextDirection.ltr,

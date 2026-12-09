@@ -12,6 +12,7 @@ final class PlainDirective extends Directive {
     required this.children,
     required this.roots,
     this.dependencies,
+    this.deferredAnchorItems,
     this.on = const {},
     this.timing = const {},
     this.onEvent = const {},
@@ -29,6 +30,22 @@ final class PlainDirective extends Directive {
 
   /// The compiled widget properties with engine markers removed.
   final Map<String, Object?> props;
+
+  /// Original templates for ungated flight items that reference the configured
+  /// global root. They stay deferred when there is no ordinary outer binding.
+  final ({String root, Map<String, Object?> templates})? deferredAnchorItems;
+
+  Map<String, Object?> propsWithDeferredAnchorItems() {
+    final deferred = deferredAnchorItems;
+    if (deferred == null) return props;
+    return {
+      ...props,
+      'items': {
+        ...props['items']! as Map<String, Object?>,
+        ...deferred.templates,
+      },
+    };
+  }
 
   final List<Directive> children;
 

@@ -34,13 +34,10 @@ class Command {
     this.dismiss,
     this.always,
     this.background = false,
-    this.path,
   });
 
   /// The driver name resolved from the registry at runtime.
   final String type;
-
-  final String? path;
 
   /// Whether the command runs without being awaited or invoking handlers.
   ///

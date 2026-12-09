@@ -24,7 +24,7 @@ void main() {
     test('directives built without a config are off', () {
       final body = TemplateCompiler.buildRoot(
         TemplateParser.buildUiTree({'_type': 'text', 'value': 'x'}),
-      );
+      ).directive;
       final expression = Expression.compile('x');
 
       final presences = [

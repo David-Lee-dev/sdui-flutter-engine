@@ -152,10 +152,16 @@ final class TemplateCompiler {
   ///
   /// [catalog] is the language the widget schemas are read from; when
   /// omitted it snapshots the compile-side registries.
-  static Directive buildRoot(UiNode node, {LanguageCatalog? catalog}) {
+  static ({Directive directive, Set<String> features}) buildRoot(
+    UiNode node, {
+    LanguageCatalog? catalog,
+  }) {
     final language = catalog ?? LanguageCatalog.fromRegistries();
     if (!node.reserved.containsKey('_requires')) {
-      return _gateFeatures(_build(node, language), const []);
+      return (
+        directive: _gateFeatures(_build(node, language), const {}),
+        features: const {},
+      );
     }
     final raw = node.reserved['_requires'];
     if (raw is! List) {
@@ -164,32 +170,37 @@ final class TemplateCompiler {
         '"_requires" must be a list of feature names.',
       );
     }
+    final features = <String>{};
     for (final feature in raw) {
-      if (!knownFeatures.contains(feature)) {
+      if (feature is! String || !knownFeatures.contains(feature)) {
         throw InvalidTemplateException(
           node.path,
           'unknown "_requires" feature "$feature" '
           '(supported: ${knownFeatures.join(", ")}).',
         );
       }
+      features.add(feature);
     }
-    return _gateFeatures(
-      _build(
-        UiNode(
-          type: node.type,
-          props: node.props,
-          reserved: {
-            for (final entry in node.reserved.entries)
-              if (entry.key != '_requires') entry.key: entry.value,
-          },
-          children: node.children,
-          slots: node.slots,
-          key: node.key,
-          path: node.path,
+    return (
+      directive: _gateFeatures(
+        _build(
+          UiNode(
+            type: node.type,
+            props: node.props,
+            reserved: {
+              for (final entry in node.reserved.entries)
+                if (entry.key != '_requires') entry.key: entry.value,
+            },
+            children: node.children,
+            slots: node.slots,
+            key: node.key,
+            path: node.path,
+          ),
+          language,
         ),
-        language,
+        features,
       ),
-      raw,
+      features: Set.unmodifiable(features),
     );
   }
 
@@ -202,7 +213,7 @@ final class TemplateCompiler {
   /// `exit_delay`, when `anchored_overlay_v1` is not, and at the first scope
   /// with an `exit_back` hook when `lifecycle_exit_back_v1` is not, and at
   /// the first `animated_text` node when `animated_text_v1` is not.
-  static Directive _gateFeatures(Directive root, List<Object?> requires) {
+  static Directive _gateFeatures(Directive root, Set<String> requires) {
     if (!requires.contains('wait_v1')) {
       final path = _firstPath(
         root,
@@ -374,11 +385,35 @@ final class TemplateCompiler {
             : node.props,
         node.path,
       );
-      if (rawItems is Map) props['items'] = rawItems;
+      final deferredItems = <String, Object?>{};
+      if (rawItems is Map) {
+        final items = <String, Object?>{};
+        for (final entry in rawItems.entries) {
+          final key = '${entry.key}';
+          final item = entry.value;
+          if (item case {
+            '_requires': final List gates,
+          } when gates.contains(BuiltinLanguage.globalStateFeature)) {
+            items[key] = item;
+            continue;
+          }
+          final compiled = ValueCompiler.value(item, node.path);
+          items[key] = compiled;
+          if (CompiledValue.expressionsIn(compiled).any(
+            (expression) => expression.roots.contains(catalog.globalStateRoot),
+          )) {
+            deferredItems[key] = item;
+          }
+        }
+        props['items'] = items;
+      }
       final onSpec = _parseOn(node);
       directive = PlainDirective(
         type: node.type,
         props: props,
+        deferredAnchorItems: deferredItems.isEmpty
+            ? null
+            : (root: catalog.globalStateRoot, templates: deferredItems),
         key: node.key,
         path: node.path,
         on: onSpec.actions,

@@ -139,14 +139,32 @@ final class TemplateValidator {
         // A press variable is readable by the node's own props and below.
         final pressed = node.pressedAs;
         _rejectGlobalAliases([pressed, ...node.provides], node.path);
+        final ownDeclared = pressed == null ? declared : {...declared, pressed};
+        final deferredRoot = node.deferredAnchorItems?.root;
+        final props =
+            deferredRoot != null &&
+                (deferredRoot == _globalRoot ||
+                    !ownDeclared.contains(deferredRoot))
+            ? node.propsWithDeferredAnchorItems()
+            : node.props;
         _checkGlobalExpressions([
-          node.props,
+          props,
           node.onEvent,
           for (final motion in node.motions) motion.params,
         ], node.path);
-        final ownDeclared = pressed == null ? declared : {...declared, pressed};
-        _check(node.roots, ownDeclared, node.path);
-        _checkCalls(CompiledValue.callsOf(node.props), node.path);
+        _check(
+          identical(props, node.props)
+              ? node.roots
+              : {
+                  ...CompiledValue.rootsOf(props),
+                  ...CompiledValue.rootsOf(node.onEvent),
+                  for (final motion in node.motions)
+                    ...CompiledValue.rootsOf(motion.params),
+                },
+          ownDeclared,
+          node.path,
+        );
+        _checkCalls(CompiledValue.callsOf(props), node.path);
         _checkInteractions(node.on, actions, node.path, schema);
         // Builder-provided variables are declarations only for descendants.
         final childDeclared = node.provides.isEmpty
@@ -606,13 +624,7 @@ final class TemplateValidator {
   ) {
     for (final batch in flow) {
       for (final command in batch) {
-        _checkCommand(
-          command,
-          declared,
-          writable,
-          legacyWritable,
-          command.path ?? path,
-        );
+        _checkCommand(command, declared, writable, legacyWritable, path);
       }
     }
   }
@@ -624,7 +636,7 @@ final class TemplateValidator {
           for (final key in command.params.keys) {
             if (key.contains('.') && !writable.contains(key)) {
               throw InvalidTemplateException(
-                command.path ?? path,
+                path,
                 'set target "$key" needs a state feature in "_requires" or a writable flat key.',
               );
             }

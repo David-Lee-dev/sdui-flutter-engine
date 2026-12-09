@@ -33,14 +33,15 @@ class SetDriver extends Driver {
           localValues[entry.key] = entry.value;
         }
       }
-      final local = JsonValue.normalizeObject(_stageLocal(state, localValues));
+      final normalized = JsonValue.normalizeObject(localValues);
+      final local = JsonValue.normalizeObject(_stageLocal(state, normalized));
       if (state is ScopeEnvironment) {
         for (final key in local.keys) {
           if (!state.has(key)) throw StateError('Undeclared state key "$key".');
         }
       }
       await global!.session.writePatch(globalValues, global.generation);
-      if (local.isNotEmpty) state.commit(local);
+      if (local.isNotEmpty) state.commit(_stageLocal(state, normalized));
       return null;
     } on StatePathConflict catch (error) {
       throw DriverError(

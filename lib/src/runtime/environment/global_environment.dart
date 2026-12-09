@@ -302,7 +302,7 @@ final class GlobalEnvironment extends Environment {
   @override
   final String? globalRoot;
   @override
-  final Environment? parent;
+  Environment? parent;
   final GlobalStateSession? session;
 
   @override
@@ -375,7 +375,8 @@ final class _GlobalView extends MapBase<String, Object?> {
   Object? operator [](Object? key) => key is String ? session.read(key) : null;
 
   @override
-  bool containsKey(Object? key) => key is String && keys.contains(key);
+  bool containsKey(Object? key) =>
+      key is String && !session._disposed && session._backend.read(key) != null;
 
   @override
   void operator []=(String key, Object? value) =>

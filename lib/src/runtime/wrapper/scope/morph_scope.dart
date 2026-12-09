@@ -472,6 +472,9 @@ class _MorphEnvironment extends Environment {
   });
 
   @override
+  bool get isTransientFrame => true;
+
+  @override
   final Environment? parent;
   final String name;
   final String? velocityName;

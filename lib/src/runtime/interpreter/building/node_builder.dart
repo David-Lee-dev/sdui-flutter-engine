@@ -249,7 +249,17 @@ final class NodeBuilder {
     Environment env, {
     bool isolate = false,
   }) {
-    final resolved = ExpressionEvaluator.resolveMap(directive.props, env);
+    final deferredRoot = directive.deferredAnchorItems?.root;
+    final compiledProps =
+        deferredRoot != null &&
+            (env.globalRoot == deferredRoot ||
+                identical(
+                  env.lookup(deferredRoot, includeGlobal: false),
+                  Environment.absentBinding,
+                ))
+        ? directive.propsWithDeferredAnchorItems()
+        : directive.props;
+    final resolved = ExpressionEvaluator.resolveMap(compiledProps, env);
     Map<String, Object?> props = resolved;
     _PropAudit? audit;
     // Property reads become the debug-only schema, avoiding a second catalog
