@@ -7,6 +7,7 @@ Builds a [TabBarView] that shares its nearest default tab controller. This primi
 | Name | Type | Allowed values | Default | Bindable (`${}`) | Description |
 | --- | --- | --- | --- | --- | --- |
 | `physics` | `scrollPhysics` | never, bouncing, clamping, always | `null` | Yes | scroll physics. Values: never \| bouncing \| clamping \| always. |
+| `keep_alive` | `flag` | true, false | `false` | Yes | Preserves each visited page's widget state and scroll position when switching tabs. |
 | `_children` | list of widget nodes | — | `[]` | No | Positional children; cannot be combined with `_child` or `_slots`. |
 | `_on` | event map | tap, double_tap, long_press, end_reached, start_reached, scroll | `{}` | Payload only | Maps supported events to action names or `{do, throttle/debounce, event, ripple}` options. |
 
@@ -21,6 +22,7 @@ This widget produces the **box** layout protocol. Its positional children must p
 ```yaml
 _type: tab_bar_view
 physics: never
+keep_alive: true
 _children:
   - { _type: text, value: a }
   - { _type: text, value: b }

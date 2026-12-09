@@ -60,6 +60,54 @@ final Map<String, Object?> _template = {
 };
 
 void main() {
+  testWidgets('tab_bar_view template keeps the first pane alive', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            height: 160,
+            child: EngineRunner(
+              template: {
+                '_type': 'default_tab_controller',
+                'length': 2,
+                '_child': {
+                  '_type': 'tab_bar_view',
+                  'keep_alive': true,
+                  '_children': [_listView('First'), _listView('Second')],
+                },
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final list = find.byType(ListView);
+    final scrollable = find.descendant(
+      of: list,
+      matching: find.byType(Scrollable),
+    );
+    final controller = DefaultTabController.of(
+      tester.element(find.byType(TabBarView)),
+    );
+    final firstPane = tester.state<ScrollableState>(scrollable);
+    firstPane.position.jumpTo(40);
+    await tester.pumpAndSettle();
+    expect(firstPane.position.pixels, 40);
+
+    controller.animateTo(1);
+    await tester.pumpAndSettle();
+    expect(find.text('Second 항목 1'), findsOneWidget);
+    expect(firstPane.mounted, isTrue);
+    controller.animateTo(0);
+    await tester.pumpAndSettle();
+
+    expect(tester.state<ScrollableState>(scrollable), same(firstPane));
+    expect(firstPane.position.pixels, 40);
+  });
+
   group('collapsing tab layout (end-to-end)', () {
     testWidgets('헤더·pinned 탭바·선택 탭 body가 한 파이프라인으로 렌더된다', (tester) async {
       await tester.pumpWidget(

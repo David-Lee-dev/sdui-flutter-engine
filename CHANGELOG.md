@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.1
+
+- Add the `tab_bar_view` `keep_alive` prop to preserve page state and scroll position across tab switches. Defaults to `false`.
+
 ## 0.33.0
 
 - Add `state_path_v1`. Independent observers of different map fields rebuild less often while computing the same values. Templates without the gate keep root-level refresh behavior.
