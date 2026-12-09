@@ -29,9 +29,24 @@ final class TemplateValidator {
   /// references, unknown catalog entries, or incompatible structural contracts.
   /// One validation run's catalog — an instance per [validate] call, so
   /// there is no mutable static and no reentrancy assumption.
-  TemplateValidator._(this._catalog);
+  TemplateValidator._(
+    this._catalog,
+    this._features,
+    this._root,
+    this._rootData,
+  );
 
   final LanguageCatalog _catalog;
+  final Set<String> _features;
+  final Directive _root;
+  final Set<String> _rootData;
+
+  String? get _globalRoot =>
+      _features.contains(BuiltinLanguage.globalStateFeature)
+      ? _catalog.globalStateRoot
+      : null;
+
+  bool get _statePaths => _features.contains(BuiltinLanguage.statePathFeature);
 
   /// Widgets that measure their subtree by intrinsic size, which a
   /// `layout_builder` below them cannot answer.
@@ -48,13 +63,21 @@ final class TemplateValidator {
     Directive root,
     Set<String> declared, {
     LanguageCatalog? catalog,
+    Set<String> features = const {},
   }) {
     // Root data is writable through the root scope. An engine root is mounted
     // under a box parent that takes no parent data, so a bare sliver or
     // parent-data root is structurally invalid.
-    TemplateValidator._(catalog ?? LanguageCatalog.fromRegistries())._walk(
+    final validator = TemplateValidator._(
+      catalog ?? LanguageCatalog.fromRegistries(),
+      features,
       root,
       declared,
+    );
+    final globalRoot = validator._globalRoot;
+    validator._walk(
+      root,
+      {...declared, ?globalRoot},
       declared,
       const {},
       LayoutProtocol.box,
@@ -115,6 +138,12 @@ final class TemplateValidator {
         _checkMotions(node);
         // A press variable is readable by the node's own props and below.
         final pressed = node.pressedAs;
+        _rejectGlobalAliases([pressed, ...node.provides], node.path);
+        _checkGlobalExpressions([
+          node.props,
+          node.onEvent,
+          for (final motion in node.motions) motion.params,
+        ], node.path);
         final ownDeclared = pressed == null ? declared : {...declared, pressed};
         _check(node.roots, ownDeclared, node.path);
         _checkCalls(CompiledValue.callsOf(node.props), node.path);
@@ -162,6 +191,7 @@ final class TemplateValidator {
         // possible rendered branch.
         _check(cond.roots, declared, cond.path);
         for (final branch in cond.branches) {
+          _checkGlobalExpressions(branch.predicate, cond.path);
           _walk(branch.body, declared, writable, actions, expected, accepts);
         }
         final fallback = cond.fallback;
@@ -171,6 +201,7 @@ final class TemplateValidator {
         _checkBodiesAgree(cond.path, cond);
       case SwitchDirective sw:
         _check(sw.roots, declared, sw.path);
+        _checkGlobalExpressions(sw.selector, sw.path);
         for (final branch in sw.cases) {
           _walk(branch.branch, declared, writable, actions, expected, accepts);
         }
@@ -198,6 +229,21 @@ final class TemplateValidator {
           expected,
         );
         _check(loop.roots, declared, loop.path);
+        _rejectGlobalAliases([loop.as, loop.index], loop.path);
+        _checkGlobalExpressions([
+          loop.source,
+          loop.keyExpression,
+          loop.wrapParams,
+        ], loop.path);
+        _rejectGlobalBind(loop.wrapParams['bind'], loop.path);
+        if (_globalRoot != null &&
+            loop.source is Expression &&
+            (loop.source! as Expression).bareBindingKey == _globalRoot) {
+          throw InvalidTemplateException(
+            loop.path,
+            'a loop source must be a list; "$_globalRoot" is a map.',
+          );
+        }
         // Loop frame variables are readable only within the repeated child.
         final wrapWidget = loopWrapWidget(loop.wrap);
         _walk(
@@ -210,6 +256,12 @@ final class TemplateValidator {
         );
       case MorphDirective morph:
         _check(morph.roots, declared, morph.path);
+        _rejectGlobalAliases([morph.as, morph.velocityAs], morph.path);
+        _checkGlobalExpressions([
+          morph.to,
+          morph.from,
+          morph.trigger,
+        ], morph.path);
         // A morph variable is readable by its child but is not mutable state.
         _walk(
           morph.child,
@@ -238,10 +290,19 @@ final class TemplateValidator {
         }
         // Scope state and actions extend the child's lexical environment.
         final stateKeys = scope.config.state.keys.toSet();
+        _rejectGlobalAliases(stateKeys, scope.path);
         final scopeDeclared = {...declared, ...stateKeys};
         // `set` targets only the defining scope, while `bind` walks to the nearest
         // declaring scope; their writable sets therefore differ deliberately.
-        _checkActions(scope.actions, scopeDeclared, stateKeys, scope.path);
+        _checkActions(
+          scope.actions,
+          scopeDeclared,
+          stateKeys,
+          scope.path,
+          legacyWritable: identical(scope, _root)
+              ? {...stateKeys, ..._rootData}
+              : stateKeys,
+        );
         _walk(
           scope.child,
           scopeDeclared,
@@ -396,6 +457,35 @@ final class TemplateValidator {
     );
   }
 
+  void _rejectGlobalAliases(Iterable<String?> aliases, String path) {
+    final root = _globalRoot;
+    if (root != null && aliases.contains(root)) {
+      throw InvalidTemplateException(
+        path,
+        'cannot shadow global state root "$root".',
+      );
+    }
+  }
+
+  void _checkGlobalExpressions(Object? values, String path) {
+    if (_globalRoot == null) return;
+    for (final expression in CompiledValue.expressionsIn(values)) {
+      _rejectGlobalAliases(expression.comprehensionAliases, path);
+    }
+  }
+
+  void _rejectGlobalBind(Object? bind, String path) {
+    final root = _globalRoot;
+    if (root != null &&
+        bind is String &&
+        (bind == root || bind.startsWith('$root.'))) {
+      throw InvalidTemplateException(
+        path,
+        'bind cannot target global state "$bind".',
+      );
+    }
+  }
+
   /// Verifies that a bound input targets a writable declared state key.
   ///
   /// Input callbacks write directly and execute outside node error isolation, so
@@ -403,6 +493,7 @@ final class TemplateValidator {
   /// be checked statically and are skipped.
   void _checkBind(PlainDirective node, Set<String> writable) {
     final bind = node.props['bind'];
+    _rejectGlobalBind(bind, node.path);
     if (bind is! String || bind.isEmpty || _unbound > 0) return;
     if (!writable.contains(bind)) {
       throw InvalidTemplateException(
@@ -492,12 +583,17 @@ final class TemplateValidator {
     Map<String, Action> actions,
     Set<String> declared,
     Set<String> writable,
-    String path,
-  ) {
+    String path, {
+    required Set<String> legacyWritable,
+  }) {
     for (final action in actions.values) {
-      // `$event` is an optional read-only runtime shadow available throughout an
-      // invoked action. Without a payload, normal nullable resolution applies.
-      _checkFlow(action.steps, {...declared, 'event'}, writable, path);
+      _checkFlow(
+        action.steps,
+        {...declared, 'event'},
+        writable,
+        legacyWritable,
+        path,
+      );
     }
   }
 
@@ -505,11 +601,43 @@ final class TemplateValidator {
     Flow flow,
     Set<String> declared,
     Set<String> writable,
+    Set<String> legacyWritable,
     String path,
   ) {
     for (final batch in flow) {
       for (final command in batch) {
-        _checkCommand(command, declared, writable, path);
+        _checkCommand(
+          command,
+          declared,
+          writable,
+          legacyWritable,
+          command.path ?? path,
+        );
+      }
+    }
+  }
+
+  void _checkLegacyDismiss(Flow flow, Set<String> writable, String path) {
+    for (final batch in flow) {
+      for (final command in batch) {
+        if (command.type == 'set') {
+          for (final key in command.params.keys) {
+            if (key.contains('.') && !writable.contains(key)) {
+              throw InvalidTemplateException(
+                command.path ?? path,
+                'set target "$key" needs a state feature in "_requires" or a writable flat key.',
+              );
+            }
+          }
+        }
+        for (final nested in [
+          command.then,
+          ...?command.onError?.values,
+          command.dismiss,
+          command.always,
+        ].whereType<Flow>()) {
+          _checkLegacyDismiss(nested, writable, path);
+        }
       }
     }
   }
@@ -614,6 +742,7 @@ final class TemplateValidator {
     Command command,
     Set<String> declared,
     Set<String> writable,
+    Set<String> legacyWritable,
     String path,
   ) {
     // Resolve driver types before interaction can defer the failure to runtime.
@@ -623,6 +752,7 @@ final class TemplateValidator {
         'unknown driver type "${command.type}" — not a registered driver (typo?).',
       );
     }
+    _checkGlobalExpressions([command.params, command.when], path);
     _check(CompiledValue.rootsOf(command.params), declared, path);
     _checkCalls(CompiledValue.callsOf(command.params), path);
     final when = command.when;
@@ -631,15 +761,7 @@ final class TemplateValidator {
       _checkCalls(when.calls, path);
     }
     if (command.type == 'set' && _unbound == 0) {
-      for (final key in command.params.keys) {
-        if (!writable.contains(key)) {
-          throw InvalidTemplateException(
-            path,
-            'set writes to undeclared state key "$key" — not found in the _state of this scope '
-            '(writes, unlike reads, do not walk the scope chain; to target an ancestor key, define the action in that scope).',
-          );
-        }
-      }
+      _checkSetTargets(command.params, writable, path);
     }
     if (command.type == 'wait' && command.params.containsKey('until')) {
       if (command.params.containsKey('duration')) {
@@ -664,16 +786,78 @@ final class TemplateValidator {
     // Handler declarations intentionally mirror their runtime shadows.
     final then = command.then;
     if (then != null) {
-      _checkFlow(then, {...declared, 'data'}, writable, path);
+      _checkFlow(then, {...declared, 'data'}, writable, legacyWritable, path);
     }
     final onError = command.onError;
     if (onError != null) {
       for (final flow in onError.values) {
-        _checkFlow(flow, {...declared, 'error'}, writable, path);
+        _checkFlow(
+          flow,
+          {...declared, 'error'},
+          writable,
+          legacyWritable,
+          path,
+        );
+      }
+    }
+    final dismiss = command.dismiss;
+    if (dismiss != null) {
+      if (_statePaths || _globalRoot != null) {
+        _checkFlow(dismiss, declared, writable, legacyWritable, path);
+      } else {
+        _checkLegacyDismiss(dismiss, legacyWritable, path);
       }
     }
     final always = command.always;
-    if (always != null) _checkFlow(always, declared, writable, path);
+    if (always != null) {
+      _checkFlow(always, declared, writable, legacyWritable, path);
+    }
+  }
+
+  void _checkSetTargets(
+    Map<String, Object?> writes,
+    Set<String> writable,
+    String path,
+  ) {
+    for (final key in writes.keys) {
+      final dot = key.indexOf('.');
+      final root = dot < 0 ? key : key.substring(0, dot);
+      final global = root == _globalRoot;
+      if (global && dot < 0) {
+        throw InvalidTemplateException(
+          path,
+          'set cannot replace global root "$key".',
+        );
+      }
+      if (global && !_statePaths && key.indexOf('.', dot + 1) >= 0) {
+        throw InvalidTemplateException(
+          path,
+          'set path "$key" needs "${BuiltinLanguage.statePathFeature}" in "_requires".',
+        );
+      }
+      final parsed = dot >= 0 && (_statePaths || global);
+      if (parsed) {
+        if (!BuiltinLanguage.statePath.hasMatch(key)) {
+          throw InvalidTemplateException(path, 'invalid set path "$key".');
+        }
+        for (var i = dot; i >= 0; i = key.indexOf('.', i + 1)) {
+          final parent = key.substring(0, i);
+          if (writes.containsKey(parent)) {
+            throw InvalidTemplateException(
+              path,
+              'set target "$key" overlaps "$parent".',
+            );
+          }
+        }
+      }
+      if (!global && !writable.contains(parsed ? root : key)) {
+        throw InvalidTemplateException(
+          path,
+          'set writes to undeclared state key "$key" — not found in the _state of this scope '
+          '(writes, unlike reads, do not walk the scope chain; to target an ancestor key, define the action in that scope).',
+        );
+      }
+    }
   }
 
   /// Throws for any root in [refs] that is absent from [declared].
@@ -681,10 +865,13 @@ final class TemplateValidator {
     if (_unbound > 0) return;
     for (final root in refs) {
       if (!declared.contains(root)) {
+        final hint = root == _catalog.globalStateRoot
+            ? ' To access shared state, declare "${BuiltinLanguage.globalStateFeature}" in "_requires".'
+            : '';
         throw InvalidTemplateException(
           path,
           'undeclared binding root "\$$root" — not declared '
-          '(absent from rootData, _scope._state, and loop frames).',
+          '(absent from rootData, _scope._state, and loop frames).$hint',
         );
       }
     }

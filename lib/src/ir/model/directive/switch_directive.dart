@@ -25,6 +25,8 @@ final class SwitchDirective extends Directive {
   /// Returns the binding roots that can change the selected branch.
   Set<String> get roots => selector.roots;
 
+  DependencyPaths get dependencies => selector.paths;
+
   /// The source node's tree path for diagnostics.
   final String path;
 

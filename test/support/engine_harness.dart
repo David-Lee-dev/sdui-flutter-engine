@@ -29,17 +29,17 @@ Future<void> pumpEngineTemplate(
   if (TickerModeSourceRegistry.current == null) {
     TickerModeSourceRegistry.install(const TestTickerModeSource());
   }
-  await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: EngineRunner(
-          template: template,
-          rootData: rootData,
-          modalTemplates: modalTemplates,
-          navigate: navigate,
-          toast: toast,
-        ),
-      ),
+  await pumpEngineHost(
+    tester,
+    EngineRunner(
+      template: template,
+      rootData: rootData,
+      modalTemplates: modalTemplates,
+      navigate: navigate,
+      toast: toast,
     ),
   );
 }
+
+Future<void> pumpEngineHost(WidgetTester tester, Widget body) =>
+    tester.pumpWidget(MaterialApp(home: Scaffold(body: body)));

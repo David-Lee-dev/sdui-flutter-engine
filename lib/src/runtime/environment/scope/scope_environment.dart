@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:sdui_engine/src/ir/expression.dart';
 
 import '../_base.dart';
 import '../state_writer.dart';
@@ -9,13 +10,18 @@ import 'scope_store.dart';
 ///
 /// Local subscriptions survive reparenting, while combined subscriptions are
 /// invalidated so they cannot retain the previous outer scope.
-class ScopeEnvironment implements Environment, StateWriter {
+class ScopeEnvironment extends Environment implements StateWriter {
   ScopeEnvironment(Map<String, Object?> initial, {CommitScheduler? scheduler})
     : _store = ScopeStore(initial, scheduler: scheduler);
 
   final ScopeStore _store;
 
   Environment? _parent;
+
+  bool? pathObservation;
+
+  @override
+  bool get observesPaths => pathObservation ?? super.observesPaths;
 
   final Map<String, Listenable?> _listenCache = {};
 
@@ -26,6 +32,10 @@ class ScopeEnvironment implements Environment, StateWriter {
 
   set parent(Environment? value) {
     if (identical(_parent, value)) return;
+    updateParent(value);
+  }
+
+  void updateParent(Environment? value) {
     _parent = value;
     _listenCache.clear();
   }
@@ -33,31 +43,37 @@ class ScopeEnvironment implements Environment, StateWriter {
   Iterable<String> get declaredKeys => _store.keys;
 
   @override
-  bool has(String name) => _store.contains(name);
+  bool has(String name) => name != globalRoot && _store.contains(name);
 
   @override
   Object? read(String name) => _store.read(name);
 
   @override
-  Listenable? listen(Set<String> keys) {
-    if (keys.isEmpty) return null;
+  Listenable? listenPaths(DependencyPaths paths, {bool includeGlobal = false}) {
+    if (paths.byKey.isEmpty) return null;
     return _listenCache.putIfAbsent(
-      _cacheKey(keys),
-      () => _resolveListen(keys),
+      '${includeGlobal ? 1 : 0}${paths.cacheKey}',
+      () => _resolveListen(paths, includeGlobal),
     );
   }
 
-  static String _cacheKey(Set<String> keys) =>
-      (keys.toList()..sort()).map((k) => '${k.length}:$k').join();
-
-  Listenable? _resolveListen(Set<String> keys) {
-    final mine = keys.where(_store.contains).toSet();
-    final rest = keys.difference(mine);
-    final restListenable = rest.isEmpty ? null : parent?.listen(rest);
+  Listenable? _resolveListen(DependencyPaths paths, bool includeGlobal) {
+    final mine = <List<String>>[];
+    final rest = <List<String>>[];
+    for (final path in paths.segments) {
+      (has(path.first) ? mine : rest).add(path);
+    }
+    final restListenable = rest.isEmpty
+        ? null
+        : parent?.listenPaths(
+            DependencyPaths(rest),
+            includeGlobal: includeGlobal,
+          );
     if (mine.isEmpty) return restListenable;
+    final ownPaths = DependencyPaths(mine);
     final localSub = _localSubs.putIfAbsent(
-      _cacheKey(mine),
-      () => _store.subscribe(mine),
+      ownPaths.cacheKey,
+      () => _store.subscribePaths(ownPaths),
     );
     return restListenable == null
         ? localSub

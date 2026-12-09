@@ -1,3 +1,4 @@
+import '../environment/global_environment.dart';
 import '../environment/state_writer.dart';
 import '../engine_host.dart';
 import '../engine_registries.dart';
@@ -13,6 +14,7 @@ class DriverContext {
     this.event,
     this.invocation,
     this.branchOrigin,
+    this.globalAction,
     this.host,
     void Function() Function(void Function())? onOwnerDispose,
     void Function() Function(String, void Function())? watchTruthy,
@@ -32,6 +34,8 @@ class DriverContext {
 
   /// The action execution that caused this command.
   final ActionInvocation? invocation;
+
+  final GlobalAction? globalAction;
 
   /// The continuation lane (`then`, `error`, etc.) containing this command.
   final String? branchOrigin;

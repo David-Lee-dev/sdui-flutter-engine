@@ -1,3 +1,4 @@
+import 'package:sdui_engine/src/ir/expression.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -654,12 +655,12 @@ final class _Entry implements PresenceHandle {
 /// remembering each value; serves those values and holds notifications
 /// while it exits; and replays one held notification when it returns.
 final class _PresenceEnv extends Environment {
-  _PresenceEnv(this._entry, this.inner, [Map<String, Object?>? memo])
+  _PresenceEnv(this._entry, this.inner, [Map<(String, bool), Object?>? memo])
     : _memo = memo ?? {};
 
   final _Entry _entry;
   final Environment inner;
-  final Map<String, Object?> _memo;
+  final Map<(String, bool), Object?> _memo;
 
   /// The relays that have listeners.
   final Set<_Gate> _gates = {};
@@ -670,24 +671,26 @@ final class _PresenceEnv extends Environment {
   Environment? get parent => inner;
 
   @override
-  bool has(String name) {
-    if (_frozen && _memo.containsKey(name)) return true;
-    for (Environment? e = inner; e != null; e = e.parent) {
-      if (e.has(name)) {
-        _memo[name] = e.read(name);
-        return true;
-      }
-    }
-    return false;
+  bool has(String name) => !identical(
+    lookup(name, includeGlobal: globalRoot != null),
+    Environment.absentBinding,
+  );
+
+  @override
+  Object? lookup(String name, {required bool includeGlobal}) {
+    final key = (name, includeGlobal);
+    if (_frozen && _memo.containsKey(key)) return _memo[key];
+    final value = inner.lookup(name, includeGlobal: includeGlobal);
+    if (!identical(value, Environment.absentBinding)) _memo[key] = value;
+    return value;
   }
 
   @override
-  Object? read(String name) =>
-      _memo.containsKey(name) || has(name) ? _memo[name] : null;
+  Object? read(String name) => readBinding(name);
 
   @override
-  Listenable? listen(Set<String> keys) {
-    final source = inner.listen(keys);
+  Listenable? listenPaths(DependencyPaths paths, {bool includeGlobal = false}) {
+    final source = inner.listenPaths(paths, includeGlobal: includeGlobal);
     if (source == null) return null;
     return _Gate(this, source);
   }

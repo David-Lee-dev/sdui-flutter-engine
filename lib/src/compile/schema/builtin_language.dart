@@ -16,6 +16,15 @@ import 'widget_schema.dart';
 /// here, and vice versa. Add a widget/command/motion/function by declaring
 /// it here first, then implementing it runtime-side.
 abstract final class BuiltinLanguage {
+  static const statePathFeature = 'state_path_v1';
+  static const globalStateFeature = 'global_state_v1';
+
+  static final stateIdentifier = RegExp(r'^[A-Za-z][A-Za-z0-9_]*$');
+
+  static final statePath = RegExp(
+    r'^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$',
+  );
+
   /// Widget type -> structural schema (kind, layout protocols).
   static const Map<String, WidgetSchema> widgets = {
     'absorb_pointer': WidgetSchema(

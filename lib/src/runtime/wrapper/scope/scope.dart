@@ -4,9 +4,10 @@ import 'package:flutter/widgets.dart' hide Action;
 import 'package:sdui_engine/src/ir/model/action/command.dart';
 import 'package:sdui_engine/src/ir/model/lifecycle_hook.dart';
 import '../../environment/_base.dart';
+import '../../environment/global_environment.dart';
 import '../../environment/map_environment.dart';
 import '../../environment/scope/commit_scheduler.dart';
-import '../../environment/scope/json_value.dart';
+import 'package:sdui_engine/src/contract/json_value.dart';
 import '../../environment/scope/scope_environment.dart';
 import 'package:sdui_engine/src/contract/error_observer.dart';
 import '../../engine_errors.dart';
@@ -21,15 +22,18 @@ import 'package:sdui_engine/src/ir/model/scope_config.dart';
 import 'package:sdui_engine/src/ir/model/skeleton_style_override.dart';
 
 class _ScopeLayer extends InheritedWidget {
-  const _ScopeLayer({required this.env, required super.child});
+  const _ScopeLayer({required this.env, this.routing, required super.child});
 
   final Environment env;
 
-  static Environment? of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_ScopeLayer>()?.env;
+  final Object? routing;
+
+  static _ScopeLayer? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ScopeLayer>();
 
   @override
-  bool updateShouldNotify(_ScopeLayer oldWidget) => env != oldWidget.env;
+  bool updateShouldNotify(_ScopeLayer oldWidget) =>
+      env != oldWidget.env || routing != oldWidget.routing;
 }
 
 class _ActionLayer extends InheritedWidget {
@@ -56,18 +60,28 @@ class Scope extends StatefulWidget {
     this.tracksLoading = false,
     this.presence = const PresenceConfig(),
     this.skeletonStyle,
+    this.pathObservation,
+    this.globalStateRoot,
   });
 
-  Scope.ofState(Map<String, Object?> state, {super.key, required this.child})
-    : config = ScopeConfig(state: state),
-      actions = const {},
-      lifecycle = const [],
-      skeleton = null,
-      tracksLoading = false,
-      presence = const PresenceConfig(),
-      skeletonStyle = null;
+  Scope.ofState(
+    Map<String, Object?> state, {
+    super.key,
+    required this.child,
+    this.pathObservation,
+    this.globalStateRoot,
+  }) : config = ScopeConfig(state: state),
+       actions = const {},
+       lifecycle = const [],
+       skeleton = null,
+       tracksLoading = false,
+       presence = const PresenceConfig(),
+       skeletonStyle = null;
 
   final ScopeConfig config;
+
+  final bool? pathObservation;
+  final String? globalStateRoot;
 
   final Map<String, Action> actions;
 
@@ -90,7 +104,8 @@ class Scope extends StatefulWidget {
   final Widget child;
 
   /// Returns the nearest engine environment visible from [context].
-  static Environment? envOf(BuildContext context) => _ScopeLayer.of(context);
+  static Environment? envOf(BuildContext context) =>
+      _ScopeLayer.of(context)?.env;
 
   /// Inserts [env] without creating another state or action owner.
   static Widget provideEnv({required Environment env, required Widget child}) =>
@@ -117,9 +132,14 @@ class _RetainedLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final outer = _ScopeLayer.of(context) ?? MapEnvironment.empty;
+    final layer = _ScopeLayer.of(context);
+    final outer = layer?.env ?? MapEnvironment.empty;
     final slot = PresenceScope.handleOf(context);
-    return _ScopeLayer(env: slot?.view(outer) ?? outer, child: child);
+    return _ScopeLayer(
+      env: slot?.view(outer) ?? outer,
+      routing: layer?.routing,
+      child: child,
+    );
   }
 }
 
@@ -133,12 +153,15 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
   late Map<String, Object?> _acceptedSeed;
 
   bool _observerRegistered = false;
+  Object _routing = Object();
+  Object? _parentRouting = Object();
 
   @override
   void initState() {
     super.initState();
     _acceptedSeed = JsonValue.normalizeObject(widget.config.state);
-    _env = ScopeEnvironment(_acceptedSeed, scheduler: FlutterCommitScheduler());
+    _env = ScopeEnvironment(_acceptedSeed, scheduler: FlutterCommitScheduler())
+      ..pathObservation = widget.pathObservation;
     _host = ActionHost(actions: widget.actions, env: _env);
     _loading = ValueNotifier(
       _gatesMount &&
@@ -166,7 +189,7 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _env.parent = _ScopeLayer.of(context);
+    _rebindEnvironment();
     final telemetry = TelemetryScope.maybeOf(context);
     _host.wire(
       parent: _ActionLayer.of(context),
@@ -178,6 +201,19 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
 
     if (widget.lifecycle.isEmpty) return;
     _lifecycle.visibilityChanged(_isVisible());
+  }
+
+  void _rebindEnvironment({bool force = false}) {
+    final outer = _ScopeLayer.of(context);
+    final routing = outer?.routing ?? outer?.env;
+    if (!force && identical(_parentRouting, routing)) return;
+    _parentRouting = routing;
+    _routing = Object();
+    _env.updateParent(
+      widget.pathObservation == null
+          ? outer?.env
+          : GlobalEnvironment(widget.globalStateRoot, parent: outer?.env),
+    );
   }
 
   bool _isVisible() {
@@ -196,6 +232,11 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
   void didUpdateWidget(Scope oldWidget) {
     super.didUpdateWidget(oldWidget);
     _host.actions = widget.actions;
+    if (widget.pathObservation != oldWidget.pathObservation ||
+        widget.globalStateRoot != oldWidget.globalStateRoot) {
+      _env.pathObservation = widget.pathObservation;
+      _rebindEnvironment(force: true);
+    }
     if (!identical(widget.lifecycle, oldWidget.lifecycle)) {
       _lifecycle
         ..hooks = widget.lifecycle
@@ -291,6 +332,7 @@ class ScopeState extends State<Scope> with WidgetsBindingObserver {
     final style = widget.skeletonStyle;
     return _ScopeLayer(
       env: _env,
+      routing: _routing,
       child: _ActionLayer(
         host: _host,
         child: style == null

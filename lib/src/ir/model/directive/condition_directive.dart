@@ -6,7 +6,7 @@ part of '_base.dart';
 /// directive renders an empty position. Predicates are compiled expressions and
 /// are evaluated only during interpretation.
 final class ConditionDirective extends Directive {
-  const ConditionDirective({
+  ConditionDirective({
     required this.branches,
     this.fallback,
     required this.path,
@@ -32,4 +32,8 @@ final class ConditionDirective extends Directive {
   Set<String> get roots => {
     for (final branch in branches) ...branch.predicate.roots,
   };
+
+  late final dependencies = DependencyPaths(
+    branches.expand((branch) => branch.predicate.paths.segments),
+  );
 }

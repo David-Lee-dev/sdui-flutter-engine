@@ -5,22 +5,45 @@
 /// comprehensions. Missing traversal data yields `null`, while invalid arithmetic
 /// and syntax raise [FormatException].
 final class Expression {
-  Expression._(this.source, this.ast, this.roots);
+  Expression._(this.source, this.ast, this.paths, this.comprehensionAliases);
+
+  static const keywords = {
+    'true',
+    'false',
+    'null',
+    'and',
+    'or',
+    'not',
+    'in',
+    'for',
+    'if',
+    'else',
+  };
 
   final String source;
 
   final Expr ast;
 
-  final Set<String> roots;
+  final DependencyPaths paths;
+
+  final Set<String> comprehensionAliases;
+
+  late final Set<String> roots = Set.unmodifiable(paths.roots);
 
   /// Parses [source] once and records its exact binding-root dependencies.
   ///
   /// Throws a [FormatException] when [source] violates the grammar.
   factory Expression.compile(String source) {
-    final ast = _Parser(_lex(source), source).parse();
-    final roots = <String>{};
-    ast.collectRoots(roots);
-    return Expression._(source, ast, Set.unmodifiable(roots));
+    final parser = _Parser(_lex(source), source);
+    final ast = parser.parse();
+    final paths = <List<String>>[];
+    ast.collectPaths(paths);
+    return Expression._(
+      source,
+      ast,
+      DependencyPaths(paths),
+      parser.comprehensionAliases,
+    );
   }
 
   /// Every function name this expression calls (registered-function lookups).
@@ -103,6 +126,50 @@ final class Expression {
   };
 }
 
+/// A canonical set of lexical dependencies, with segment boundaries preserved.
+final class DependencyPaths {
+  factory DependencyPaths(Iterable<List<String>> paths) {
+    final ordered = <String, List<String>>{
+      for (final path in paths) encode(path): List.unmodifiable(path),
+    };
+    final retained = <String, List<String>>{};
+    String? previous;
+    for (final key in ordered.keys.toList()..sort()) {
+      if (previous != null && key.startsWith(previous)) continue;
+      retained[key] = ordered[key]!;
+      previous = key;
+    }
+    return DependencyPaths._(Map.unmodifiable(retained));
+  }
+
+  DependencyPaths._(this.byKey);
+
+  factory DependencyPaths.fromRoots(Iterable<String> roots) =>
+      DependencyPaths(roots.map((root) => [root]));
+
+  final Map<String, List<String>> byKey;
+
+  Iterable<List<String>> get segments => byKey.values;
+
+  Iterable<String> get roots => segments.map((path) => path.first);
+
+  late final String cacheKey = encode(byKey.keys);
+
+  static String encodeSegment(String segment) => '${segment.length}:$segment';
+
+  static String firstSegment(String encoded) {
+    final colon = encoded.indexOf(':');
+    final length = int.parse(encoded.substring(0, colon));
+    return encoded.substring(colon + 1, colon + 1 + length);
+  }
+
+  static bool overlap(String first, String second) =>
+      first.startsWith(second) || second.startsWith(first);
+
+  static String encode(Iterable<String> segments) =>
+      segments.map(encodeSegment).join();
+}
+
 /// Holds literal fragments and compiled [Expression] fragments.
 ///
 /// Unlike a standalone expression, interpolation always returns a string and
@@ -134,21 +201,21 @@ Never _error(String message) => throw FormatException(message);
 
 sealed class Expr {
   const Expr();
-  void collectRoots(Set<String> out);
+  void collectPaths(List<List<String>> out);
 }
 
 final class LiteralExpr extends Expr {
   const LiteralExpr(this.value);
   final Object? value;
   @override
-  void collectRoots(Set<String> out) {}
+  void collectPaths(List<List<String>> out) {}
 }
 
 final class BindingExpr extends Expr {
   const BindingExpr(this.root);
   final String root;
   @override
-  void collectRoots(Set<String> out) => out.add(root);
+  void collectPaths(List<List<String>> out) => out.add([root]);
 }
 
 final class PropertyExpr extends Expr {
@@ -157,7 +224,8 @@ final class PropertyExpr extends Expr {
   final String name;
 
   @override
-  void collectRoots(Set<String> out) => target.collectRoots(out);
+  void collectPaths(List<List<String>> out) =>
+      _collectTraversalPaths(this, out);
 }
 
 final class IndexExpr extends Expr {
@@ -166,9 +234,34 @@ final class IndexExpr extends Expr {
   final Expr index;
 
   @override
-  void collectRoots(Set<String> out) {
-    target.collectRoots(out);
-    index.collectRoots(out);
+  void collectPaths(List<List<String>> out) =>
+      _collectTraversalPaths(this, out);
+}
+
+void _collectTraversalPaths(Expr expr, List<List<String>> out) {
+  final suffix = <String>[];
+  var current = expr;
+  while (true) {
+    switch (current) {
+      case PropertyExpr(:final target, :final name):
+        suffix.add(name);
+        current = target;
+      case IndexExpr(:final target, :final index):
+        if (index case LiteralExpr(value: final String segment)) {
+          suffix.add(segment);
+        } else {
+          suffix.clear();
+          index.collectPaths(out);
+        }
+        current = target;
+      case BindingExpr(:final root):
+        suffix.add(root);
+        out.add(suffix.reversed.toList());
+        return;
+      default:
+        current.collectPaths(out);
+        return;
+    }
   }
 }
 
@@ -178,7 +271,7 @@ final class UnaryExpr extends Expr {
   final Expr operand;
 
   @override
-  void collectRoots(Set<String> out) => operand.collectRoots(out);
+  void collectPaths(List<List<String>> out) => operand.collectPaths(out);
 }
 
 final class BinaryExpr extends Expr {
@@ -187,9 +280,9 @@ final class BinaryExpr extends Expr {
   final Expr left;
   final Expr right;
   @override
-  void collectRoots(Set<String> out) {
-    left.collectRoots(out);
-    right.collectRoots(out);
+  void collectPaths(List<List<String>> out) {
+    left.collectPaths(out);
+    right.collectPaths(out);
   }
 }
 
@@ -200,9 +293,9 @@ final class LogicalExpr extends Expr {
   final Expr right;
 
   @override
-  void collectRoots(Set<String> out) {
-    left.collectRoots(out);
-    right.collectRoots(out);
+  void collectPaths(List<List<String>> out) {
+    left.collectPaths(out);
+    right.collectPaths(out);
   }
 }
 
@@ -212,10 +305,10 @@ final class ComparisonExpr extends Expr {
   final List<({String op, Expr operand})> rest;
 
   @override
-  void collectRoots(Set<String> out) {
-    first.collectRoots(out);
+  void collectPaths(List<List<String>> out) {
+    first.collectPaths(out);
     for (final link in rest) {
-      link.operand.collectRoots(out);
+      link.operand.collectPaths(out);
     }
   }
 }
@@ -227,10 +320,10 @@ final class TernaryExpr extends Expr {
   final Expr orElse;
 
   @override
-  void collectRoots(Set<String> out) {
-    cond.collectRoots(out);
-    then.collectRoots(out);
-    orElse.collectRoots(out);
+  void collectPaths(List<List<String>> out) {
+    cond.collectPaths(out);
+    then.collectPaths(out);
+    orElse.collectPaths(out);
   }
 }
 
@@ -240,9 +333,9 @@ final class NullCoalesceExpr extends Expr {
   final Expr right;
 
   @override
-  void collectRoots(Set<String> out) {
-    left.collectRoots(out);
-    right.collectRoots(out);
+  void collectPaths(List<List<String>> out) {
+    left.collectPaths(out);
+    right.collectPaths(out);
   }
 }
 
@@ -253,9 +346,9 @@ final class InExpr extends Expr {
   final bool negate;
 
   @override
-  void collectRoots(Set<String> out) {
-    left.collectRoots(out);
-    right.collectRoots(out);
+  void collectPaths(List<List<String>> out) {
+    left.collectPaths(out);
+    right.collectPaths(out);
   }
 }
 
@@ -264,9 +357,9 @@ final class ListLiteralExpr extends Expr {
   final List<Expr> elements;
 
   @override
-  void collectRoots(Set<String> out) {
+  void collectPaths(List<List<String>> out) {
     for (final e in elements) {
-      e.collectRoots(out);
+      e.collectPaths(out);
     }
   }
 }
@@ -276,10 +369,10 @@ final class MapLiteralExpr extends Expr {
   final List<(Expr key, Expr value)> entries;
 
   @override
-  void collectRoots(Set<String> out) {
+  void collectPaths(List<List<String>> out) {
     for (final e in entries) {
-      e.$1.collectRoots(out);
-      e.$2.collectRoots(out);
+      e.$1.collectPaths(out);
+      e.$2.collectPaths(out);
     }
   }
 }
@@ -292,11 +385,11 @@ final class SliceExpr extends Expr {
   final Expr? step;
 
   @override
-  void collectRoots(Set<String> out) {
-    target.collectRoots(out);
-    start?.collectRoots(out);
-    stop?.collectRoots(out);
-    step?.collectRoots(out);
+  void collectPaths(List<List<String>> out) {
+    target.collectPaths(out);
+    start?.collectPaths(out);
+    stop?.collectPaths(out);
+    step?.collectPaths(out);
   }
 }
 
@@ -306,9 +399,9 @@ final class CallExpr extends Expr {
   final List<Expr> args;
 
   @override
-  void collectRoots(Set<String> out) {
+  void collectPaths(List<List<String>> out) {
     for (final a in args) {
-      a.collectRoots(out);
+      a.collectPaths(out);
     }
   }
 }
@@ -321,13 +414,12 @@ final class ComprehensionExpr extends Expr {
   final Expr? cond;
 
   @override
-  void collectRoots(Set<String> out) {
-    iter.collectRoots(out);
-    final inner = <String>{};
-    expr.collectRoots(inner);
-    cond?.collectRoots(inner);
-    inner.remove(varName);
-    out.addAll(inner);
+  void collectPaths(List<List<String>> out) {
+    iter.collectPaths(out);
+    final inner = <List<String>>[];
+    expr.collectPaths(inner);
+    cond?.collectPaths(inner);
+    out.addAll(inner.where((path) => path.first != varName));
   }
 }
 
@@ -534,7 +626,17 @@ final class _Parser {
 
   _Token get _cur => tokens[_pos];
   bool _op(String o) => _cur.kind == _Tok.op && _cur.value == o;
-  bool _word(String w) => _cur.kind == _Tok.word && _cur.value == w;
+  Set<String>? _comprehensionAliases;
+
+  Set<String> get comprehensionAliases {
+    final aliases = _comprehensionAliases;
+    return aliases == null ? const {} : Set.unmodifiable(aliases);
+  }
+
+  bool _word(String w) {
+    assert(Expression.keywords.contains(w));
+    return _cur.kind == _Tok.word && _cur.value == w;
+  }
 
   _Token _peek(int k) {
     final idx = _pos + k;
@@ -790,6 +892,7 @@ final class _Parser {
         );
       }
       _pos++;
+      (_comprehensionAliases ??= {}).add(varName);
       if (!_word('in')) _error('expected "in" in comprehension in: "$source"');
       _pos++;
       final iter = _nest(_ternary);

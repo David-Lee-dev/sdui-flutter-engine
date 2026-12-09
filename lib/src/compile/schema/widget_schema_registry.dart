@@ -14,6 +14,8 @@ final class WidgetSchemaRegistry {
   };
   static bool _frozen = false;
 
+  static String globalStateRoot = 'global';
+
   /// Returns whether [type] has a registered schema.
   static bool knows(String type) => _schemas.containsKey(type);
 

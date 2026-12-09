@@ -37,6 +37,8 @@ server URL baked in has NO default — it is required; the rest defaults.
 
 | Parameter | Contract | Default |
 |---|---|---|
+| `globalState` | `GlobalState` | optional — `MemoryGlobalState`; read, write and clear through `Engine.globalState` |
+| `globalStateRoot` | `String` | optional — `global`, the shared binding in templates declaring `global_state_v1` |
 | `screenLoader` | `ScreenLoader` | **required** — where templates come from is the app's server contract |
 | `apiClient` | `ApiClient` | **required** — installed as the `api` command |
 | `keyValueStore` / `secureStore` | storage contracts | in-memory |

@@ -62,12 +62,7 @@ final class ExpressionEvaluator {
 
   static Object? _eval(Expr node, Environment env) => switch (node) {
     LiteralExpr(:final value) => value,
-    BindingExpr(:final root) => () {
-      for (Environment? e = env; e != null; e = e.parent) {
-        if (e.has(root)) return e.read(root);
-      }
-      return null;
-    }(),
+    BindingExpr(:final root) => env.readBinding(root),
     PropertyExpr(:final target, :final name) => () {
       final t = _eval(target, env);
       return t is Map ? t[name] : null;

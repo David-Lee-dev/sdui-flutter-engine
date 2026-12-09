@@ -26,6 +26,7 @@ export 'src/contract/image_source.dart'
         PendingImage,
         ReadyImage;
 export 'src/contract/app_storage.dart' show AppStorage;
+export 'src/contract/global_state.dart' show GlobalState;
 export 'src/contract/screen_loader.dart' show LoadedScreen, ScreenLoader;
 export 'src/contract/external_command.dart'
     show CommandDismissed, CommandFailure, CommandInvocation, ExternalCommand;
@@ -67,6 +68,7 @@ export 'src/runtime/media/asset_image_source.dart' show AssetImageSource;
 export 'src/runtime/media/asset_video_source.dart' show AssetVideoSource;
 export 'src/impl/player_video_controller.dart' show PlayerVideoController;
 export 'src/impl/noop_telemetry_sink.dart' show NoopTelemetrySink;
+export 'src/impl/memory_global_state.dart' show MemoryGlobalState;
 
 // ── Extension points: services (commands), custom widgets, motions, functions
 export 'src/runtime/motion/_base.dart' show Motion, MotionParams, MotionPlan;

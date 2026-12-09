@@ -5,6 +5,7 @@ import 'package:sdui_engine/src/ir/model/ui_node.dart';
 import 'compiler/template_compiler.dart';
 import 'page_transition_decoder.dart';
 import 'schema/language_catalog.dart';
+import 'schema/builtin_language.dart';
 import 'template_parser.dart';
 import 'template_validator.dart';
 
@@ -13,6 +14,8 @@ import 'template_validator.dart';
 typedef CompileResult = ({
   Directive directive,
   int nodeCount,
+  Set<String> features,
+  String? globalStateRoot,
   PageTransitionSpec? transition,
 });
 
@@ -51,11 +54,24 @@ final class Compile {
         : template;
     final node = TemplateParser.buildUiTree(root);
     final directive = TemplateCompiler.buildRoot(node, catalog: language);
-    TemplateValidator.validate(directive, rootDataKeys, catalog: language);
+    final features = Set<String>.unmodifiable(
+      (root['_requires'] as List<Object?>? ?? const []).whereType<String>(),
+    );
+    final globalRoot = features.contains(BuiltinLanguage.globalStateFeature)
+        ? language.globalStateRoot
+        : null;
+    TemplateValidator.validate(
+      directive,
+      globalRoot == null ? rootDataKeys : rootDataKeys.difference({globalRoot}),
+      catalog: language,
+      features: features,
+    );
     return (
       directive: directive,
       nodeCount: _countNodes(node),
+      features: features,
       transition: transition,
+      globalStateRoot: globalRoot,
     );
   }
 

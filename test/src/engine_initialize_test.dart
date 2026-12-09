@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sdui_engine/src/compile/schema/widget_schema_registry.dart';
 import 'package:sdui_engine/src/contract/image_source.dart';
+import 'package:sdui_engine/src/contract/global_state.dart';
 import 'package:sdui_engine/src/contract/app_storage.dart';
 import 'package:sdui_engine/src/contract/secure_storage.dart';
 import 'package:sdui_engine/src/contract/model_3d_source.dart';
@@ -117,6 +120,23 @@ class _NetworkClient implements NetworkClient {
       const NetworkResult();
 }
 
+final class _SingleSubscriptionState implements GlobalState {
+  @override
+  final changes = StreamController<Set<String>>().stream;
+
+  @override
+  Iterable<String> get keys => const [];
+
+  @override
+  Object? read(String key) => null;
+
+  @override
+  Future<void> write(Map<String, Object?> values) async {}
+
+  @override
+  Future<void> clear() async {}
+}
+
 void main() {
   group('Engine', () {
     tearDown(() {
@@ -135,6 +155,42 @@ void main() {
     });
 
     group('initialize', () {
+      test(
+        'AC-G3a rejects invalid roots and non-broadcast sources before boot',
+        () {
+          void boot(String root, [GlobalState? state]) => Engine.initialize(
+            networkClient: const _NetworkClient(),
+            imageSource: const _ImageSource(),
+            videoSource: const _VideoSource(),
+            appStorage: _AppStorage(),
+            secureStorage: _SecureStorage(),
+            tickerMode: const TestTickerModeSource(),
+            globalStateRoot: root,
+            globalState: state,
+          );
+          for (final invalid in [
+            '_bad',
+            'bad.key',
+            '1bad',
+            'true',
+            'else',
+            'event',
+            'data',
+            'error',
+          ]) {
+            expect(() => boot(invalid), throwsArgumentError);
+            expect(Engine.catalog, isNull);
+          }
+          expect(
+            () => boot('shared', _SingleSubscriptionState()),
+            throwsArgumentError,
+          );
+          expect(Engine.catalog, isNull);
+          boot('shared');
+          expect(Engine.catalog, isNotNull);
+        },
+      );
+
       test('model3dSource를 설치하고 부팅 뒤 백그라운드에서 warmUp을 한 번 부른다', () async {
         final source = _Model3dSource();
         Engine.initialize(

@@ -140,6 +140,8 @@ final class TemplateCompiler {
     // older engines ignore the `_motion` key and reject `_morph._fps` as an
     // unknown key, so a template that needs the limit declares it.
     'motion_fps_v1',
+    BuiltinLanguage.statePathFeature,
+    BuiltinLanguage.globalStateFeature,
   };
 
   /// Builds the directive tree for a template root.
@@ -365,7 +367,14 @@ final class TemplateCompiler {
     } else {
       _rejectUnknownReserved(node);
       final motions = _parseMotion(node);
-      final props = ValueCompiler.map(node.props, node.path);
+      final rawItems = node.type == 'anchor_scope' ? node.props['items'] : null;
+      final props = ValueCompiler.map(
+        rawItems is Map
+            ? (Map<String, Object?>.of(node.props)..remove('items'))
+            : node.props,
+        node.path,
+      );
+      if (rawItems is Map) props['items'] = rawItems;
       final onSpec = _parseOn(node);
       directive = PlainDirective(
         type: node.type,
@@ -379,6 +388,11 @@ final class TemplateCompiler {
         pressedAs: onSpec.pressedAs,
         motions: motions,
         provides: _parseProvides(node),
+        dependencies: DependencyPaths([
+          ...CompiledValue.pathsOf(props),
+          ...CompiledValue.pathsOf(onSpec.payloads),
+          for (final motion in motions) ...CompiledValue.pathsOf(motion.params),
+        ]),
         roots: {
           ...CompiledValue.rootsOf(props),
           ...CompiledValue.rootsOf(onSpec.payloads),
@@ -542,7 +556,7 @@ final class TemplateCompiler {
     }
   }
 
-  static final _identifier = RegExp(r'^[A-Za-z][A-Za-z0-9_]*$');
+  static final _identifier = BuiltinLanguage.stateIdentifier;
 
   static void _requireBindableName(String name, String what, String path) {
     if (!_identifier.hasMatch(name)) {

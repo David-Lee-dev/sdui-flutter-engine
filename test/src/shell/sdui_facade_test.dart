@@ -90,6 +90,28 @@ void main() {
 
   group('Sdui', () {
     group('initialize', () {
+      test('AC-G3a invalid root fails before registering services', () async {
+        final service = _FakeService();
+        final loader = _FakeLoader();
+        Future<void> boot(String root) => Sdui.initialize(
+          screenLoader: loader,
+          networkClient: _FakeNetworkClient(),
+          imageSource: _FakeImageSource(),
+          videoSource: _FakeVideoSource(),
+          appStorage: _FakeAppStorage(),
+          secureStorage: _FakeSecureStorage(),
+          tickerMode: const TestTickerModeSource(),
+          services: [service],
+          globalStateRoot: root,
+        );
+
+        expect(() => boot('event'), throwsArgumentError);
+        expect(service.registered, 0);
+        expect(() => Sdui.screenLoader, throwsStateError);
+        await boot('shared');
+        expect(service.registered, 1);
+      });
+
       test('required seams are kept; the rest defaults', () {
         final loader = _FakeLoader();
         Sdui.initialize(

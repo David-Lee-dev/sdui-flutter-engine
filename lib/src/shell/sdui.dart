@@ -8,6 +8,7 @@ import '../contract/error_observer.dart';
 import '../contract/network_client.dart';
 import '../shell/sdui_service.dart';
 import '../contract/image_source.dart';
+import '../contract/global_state.dart';
 import '../contract/model_3d_source.dart';
 import '../contract/app_storage.dart';
 import '../contract/screen_loader.dart';
@@ -23,6 +24,7 @@ import 'screen_page.dart';
 import '../impl/noop_telemetry_sink.dart';
 import '../engine.dart';
 import '../runtime/log/engine_log.dart';
+import '../runtime/environment/global_environment.dart';
 import '../runtime/telemetry/telemetry.dart';
 import '../runtime/widget/factory.dart';
 import 'sdui_screen_page_builder.dart';
@@ -110,6 +112,8 @@ final class Sdui {
     Map<String, Object? Function(List<Object?>)> functions = const {},
     SduiPresentation presentation = const SduiPresentation(),
     SduiErrorObserver? errorObserver,
+    GlobalState? globalState,
+    String globalStateRoot = 'global',
     SduiToastPresenter? toastPresenter,
     LogLevel? debugLogLevel,
     void Function(String line)? logOutput,
@@ -122,6 +126,7 @@ final class Sdui {
         'process-wide and freezes at first boot.',
       );
     }
+    GlobalStateSession.validate(globalState, globalStateRoot);
     for (final service in services) {
       service.onRegister();
     }
@@ -136,6 +141,8 @@ final class Sdui {
       tickerMode: tickerMode,
       networkClient: networkClient,
       networkProtocols: networkProtocols,
+      globalState: globalState,
+      globalStateRoot: globalStateRoot,
       externalCommands: [for (final service in services) ...service.commands],
       telemetry: telemetry ?? const NoopTelemetrySink(),
       widgets: widgets,

@@ -1,3 +1,4 @@
+import 'package:sdui_engine/src/ir/expression.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -71,9 +72,14 @@ class _PressEnvironment extends Environment {
   Object? read(String n) => n == name ? down.value : null;
 
   @override
-  Listenable? listen(Set<String> keys) {
-    if (!keys.contains(name)) return parent?.listen(keys);
-    final rest = parent?.listen(keys.difference({name}));
+  Listenable? listenPaths(DependencyPaths paths, {bool includeGlobal = false}) {
+    if (!paths.roots.any(has)) {
+      return parent?.listenPaths(paths, includeGlobal: includeGlobal);
+    }
+    final rest = parent?.listenPaths(
+      DependencyPaths(paths.segments.where((path) => !has(path.first))),
+      includeGlobal: includeGlobal,
+    );
     return rest == null ? down : Listenable.merge([down, rest]);
   }
 }

@@ -2,6 +2,10 @@
 
 Expressions are embedded as `${…}` and preserve native types when the entire string is one expression.
 
+With `global_state_v1`, expressions can read the shared map using the configured root (default `global`). For example, `${global.wallet.points}` reads the wallet and `${global['offer.wall']}` reads a literal top-level key containing a dot. Non-string indexes and missing keys return null. `${'wallet' in global}` and `${len(global)}` operate on the live read-only map. Comprehensions still require a list source, such as `global.partners`. Command parameters snapshot any embedded global views before dispatch.
+
+Static member chains and string-literal indexes can subscribe to individual map fields. Dynamic and numeric indexes observe the target collection, and dynamic index expressions add their own dependencies. Global reads use this behavior with the global gate. Local reads use it only with `state_path_v1`. See [state](state.md).
+
 ## Interpolation
 
 ```yaml

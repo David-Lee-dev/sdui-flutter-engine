@@ -21,7 +21,13 @@ _children:
     bind: enabled
 ```
 
-State names must match `[A-Za-z][A-Za-z0-9_]*`. Initial values are preserved as literal JSON-like values; `_state` itself does not compile `${…}`. State snapshots are normalized and committed atomically. Observers subscribe to the exact root names recorded during expression compilation, so changes rebuild only directives depending on those roots.
+State names must match `[A-Za-z][A-Za-z0-9_]*`. Initial values are preserved as literal JSON-like values; `_state` itself does not compile `${…}`. State values are normalized to immutable JSON and committed atomically. By default, observers subscribe to the root names recorded during compilation.
+
+## Path observation
+
+Declare `_requires: [state_path_v1]` to observe local map fields independently. A reader of `${wallet.coins}` refreshes when `coins` or the whole `wallet` changes. A change confined to `wallet.points` leaves an independent coins reader alone. Replacing a list refreshes all readers of that list. For dynamic indexes, an observer follows the indexed collection and the dependencies of the index. Pass all reactive inputs explicitly as arguments to application functions. Without the gate, sibling changes can still cause a root-level refresh.
+
+Use [`set`](commands/set.md) to change individual fields. Bound inputs and loop write-back retain flat keys.
 
 ## Nesting and shadowing
 
@@ -41,3 +47,22 @@ Changing root-data values without changing the key set updates the root scope wi
 
 See [expressions](expressions.md), [actions](actions.md), and [loops](loops.md).
 
+
+## Global state
+
+Declare `_requires: [global_state_v1]` at each template root that reads or writes shared state. Screens, modal templates, and anchor flight items declare their gates independently. Reads such as `${global.wallet.coins}` observe their field without needing the local path gate. The root is a read-only live map. A template cannot shadow it or bind an input to it. Colliding query and modal data keys are ignored and logged. Within retained presence content, already-read global views still read current values. Exit-time notifications are held while local values remain frozen.
+
+The host can use the default store or supply a `GlobalState` implementation through `Sdui.initialize` or `Engine.initialize`. Set `globalStateRoot` to change the binding name from `global`. Route host writes through the active handle even when supplying a custom backend.
+
+```dart
+final state = Engine.globalState;
+await state.write({
+  'wallet': {'coins': 120, 'points': 4},
+  'offerwall': cachedOffers,
+});
+final wallet = state.read('wallet');
+```
+
+Host keys are literal strings. A top-level null removes a key. Each successful change publishes one broadcast event with the changed keys. Reads return immutable values, and structurally equal writes are silent.
+
+At logout or account switch, await `Engine.globalState.clear()`. The handle waits for an already-started write, invalidates queued writes and rejects subsequent global writes from older template invocations. Cancel or discard results of host-owned jobs started before the clear. Data already copied to local state or request payloads remains there. Replace account-specific screens at that boundary.

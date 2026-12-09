@@ -298,7 +298,7 @@ class LoopObserver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = Scope.envOf(context) ?? MapEnvironment.empty;
-    final listenable = env.listen(directive.roots);
+    final listenable = env.observe(directive.dependencies, directive.roots);
     Widget expand(BuildContext ctx) => NodeGuard.run(
       directive.path,
       () => _expand(ctx, env),

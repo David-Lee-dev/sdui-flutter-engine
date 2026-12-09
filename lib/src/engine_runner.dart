@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kDebugMode, setEquals;
 import 'package:flutter/widgets.dart';
 import 'package:sdui_engine/src/compile/compile.dart';
+import 'package:sdui_engine/src/compile/schema/builtin_language.dart';
 import 'package:sdui_engine/src/ir/model/directive/_base.dart';
 import 'package:sdui_engine/src/ir/model/scope_config.dart';
 
@@ -121,6 +122,8 @@ class _EngineRunnerState extends State<EngineRunner> {
 
   /// Cached compilation output, refreshed only for structural input changes.
   late Directive _directive;
+  late Set<String> _features;
+  String? _globalStateRoot;
 
   /// Runtime services retained so the modal stack remains stable across builds.
   EngineHost? _engineHost;
@@ -203,6 +206,14 @@ class _EngineRunnerState extends State<EngineRunner> {
       screen: widget.surfaceType == null,
     );
     if (kDebugMode) EngineLog.screen.compiled(result.nodeCount, sw!.elapsed);
+    _features = result.features;
+    _globalStateRoot = result.globalStateRoot;
+    if (widget.rootData.containsKey(_globalStateRoot)) {
+      EngineLog.warn(
+        'Ignoring rootData key "$_globalStateRoot" for global state.',
+        tag: 'global',
+      );
+    }
     return result.directive;
   }
 
@@ -266,11 +277,15 @@ class _EngineRunnerState extends State<EngineRunner> {
   /// shadow it.
   Widget _buildRootScope() {
     final directive = _directive;
+    final rootData = widget.rootData.containsKey(_globalStateRoot)
+        ? (Map<String, Object?>.of(widget.rootData)..remove(_globalStateRoot))
+        : widget.rootData;
     if (directive is ScopeDirective) {
       return Scope(
-        config: ScopeConfig(
-          state: {...directive.config.state, ...widget.rootData},
-        ),
+        key: ValueKey(_globalStateRoot),
+        pathObservation: _features.contains(BuiltinLanguage.statePathFeature),
+        globalStateRoot: _globalStateRoot,
+        config: ScopeConfig(state: {...directive.config.state, ...rootData}),
         actions: directive.actions,
         lifecycle: directive.lifecycle,
         skeleton: directive.skeleton == null
@@ -281,7 +296,13 @@ class _EngineRunnerState extends State<EngineRunner> {
       );
     }
     // No root `_scope` — expose rootData through a plain state layer.
-    return Scope.ofState(widget.rootData, child: NodeBuilder.build(directive));
+    return Scope.ofState(
+      rootData,
+      key: ValueKey(_globalStateRoot),
+      pathObservation: _features.contains(BuiltinLanguage.statePathFeature),
+      globalStateRoot: _globalStateRoot,
+      child: NodeBuilder.build(directive),
+    );
   }
 
   /// Captures the nearest overlay, or returns `null` when none is available.

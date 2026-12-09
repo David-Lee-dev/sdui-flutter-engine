@@ -2,6 +2,7 @@
 
 | 영역 / 문서 | 상태 |
 |---|---|
+| [global-state.md](global-state.md), [state-paths.md](state-paths.md), [state-store.md](state-store.md) | 0.33.0 승인 범위 및 수용 기준 |
 | [text-interaction-motion](text-interaction-motion/INDEX.md) | TIM-01·TIM-02 명세 승인 (2026-11-09); TIM-03 `animated_text` 구현 2026-12-02 (0.30.0, 미발행) |
 | [anchored-overlay.md](anchored-overlay.md) | 영역 밖 단일 명세(0.22.0) |
 | [box-shadow-blur-style.md](box-shadow-blur-style.md) | 영역 밖 단일 명세(0.23.0) |

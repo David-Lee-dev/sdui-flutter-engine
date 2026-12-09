@@ -8,14 +8,8 @@ import 'scope.dart';
 final class ScopeBinding {
   const ScopeBinding._();
 
-  static Object? read(BuildContext context, String key) {
-    Environment? env = Scope.envOf(context);
-    while (env != null) {
-      if (env.has(key)) return env.read(key);
-      env = env.parent;
-    }
-    return null;
-  }
+  static Object? read(BuildContext context, String key) =>
+      Scope.envOf(context)?.readBinding(key);
 
   static Listenable? listenable(BuildContext context, String key) =>
       Scope.envOf(context)?.listen({key});

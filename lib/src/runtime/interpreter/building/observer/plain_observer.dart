@@ -25,7 +25,7 @@ class PlainObserver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = Scope.envOf(context) ?? MapEnvironment.empty;
-    final listenable = env.listen(directive.roots);
+    final listenable = env.observe(directive.dependencies, directive.roots);
     Widget assemble() => NodeGuard.run(
       directive.path,
       () => NodeBuilder.assemble(context, directive, env, isolate: isolate),

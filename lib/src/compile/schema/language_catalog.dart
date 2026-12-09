@@ -20,6 +20,7 @@ final class LanguageCatalog {
     Set<String>? motions,
     Set<String>? transitions,
     Set<String>? functions,
+    this.globalStateRoot = 'global',
   }) : widgets = Map.unmodifiable(widgets),
        commands = Set.unmodifiable(commands),
        motions = motions == null ? null : Set.unmodifiable(motions),
@@ -45,10 +46,14 @@ final class LanguageCatalog {
   /// cannot enumerate them — validation of call names is skipped.
   final Set<String>? functions;
 
+  /// The template binding made available by the global state feature.
+  final String globalStateRoot;
+
   /// The catalog as the compile-side registries currently stand — builtins
   /// pre-seeded, plus whatever custom widgets/commands the runtime added.
   factory LanguageCatalog.fromRegistries() => LanguageCatalog(
     widgets: WidgetSchemaRegistry.all(),
+    globalStateRoot: WidgetSchemaRegistry.globalStateRoot,
     commands: CommandSchemaRegistry.all(),
     // Motion and function *names* for the built-in language are declared
     // compile-side; runtime-registered custom ones are only known to the

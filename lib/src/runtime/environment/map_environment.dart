@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:sdui_engine/src/ir/expression.dart';
+
 import '_base.dart';
 
 /// Adds a non-reactive binding frame to an [Environment] chain.
@@ -22,8 +24,13 @@ class MapEnvironment extends Environment {
   Object? read(String name) => vars[name];
 
   @override
-  Listenable? listen(Set<String> keys) {
-    final rest = keys.difference(vars.keys.toSet());
-    return rest.isEmpty ? null : parent?.listen(rest);
+  Listenable? listenPaths(DependencyPaths paths, {bool includeGlobal = false}) {
+    if (parent == null) return null;
+    final rest = DependencyPaths(
+      paths.segments.where((path) => !has(path.first)),
+    );
+    return rest.byKey.isEmpty
+        ? null
+        : parent?.listenPaths(rest, includeGlobal: includeGlobal);
   }
 }

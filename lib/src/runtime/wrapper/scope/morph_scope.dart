@@ -109,7 +109,10 @@ class _MorphScopeState extends State<MorphScope>
   void _rebind(Environment env) {
     _parent = env;
     _dep?.removeListener(_onDep);
-    _dep = env.listen({...d.to.roots, ...?d.trigger?.roots});
+    _dep = env.observe(d.observedDependencies, {
+      ...d.to.roots,
+      ...?d.trigger?.roots,
+    });
     _dep?.addListener(_onDep);
   }
 
@@ -321,7 +324,10 @@ class _SpringMorphScopeState extends State<SpringMorphScope>
   void _rebind(Environment env) {
     _parent = env;
     _dep?.removeListener(_onDep);
-    _dep = env.listen({...d.to.roots, ...?d.trigger?.roots});
+    _dep = env.observe(d.observedDependencies, {
+      ...d.to.roots,
+      ...?d.trigger?.roots,
+    });
     _dep?.addListener(_onDep);
   }
 
@@ -484,10 +490,14 @@ class _MorphEnvironment extends Environment {
   }
 
   @override
-  Listenable? listen(Set<String> keys) {
-    final own = {name, ?velocityName};
-    if (!keys.any(own.contains)) return parent?.listen(keys);
-    final rest = parent?.listen(keys.difference(own));
+  Listenable? listenPaths(DependencyPaths paths, {bool includeGlobal = false}) {
+    if (!paths.roots.any(has)) {
+      return parent?.listenPaths(paths, includeGlobal: includeGlobal);
+    }
+    final rest = parent?.listenPaths(
+      DependencyPaths(paths.segments.where((path) => !has(path.first))),
+      includeGlobal: includeGlobal,
+    );
     return rest == null ? animation : Listenable.merge([animation, rest]);
   }
 }

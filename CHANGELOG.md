@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.33.0
+
+- Add `state_path_v1`. Independent observers of different map fields rebuild less often while computing the same values. Templates without the gate keep root-level refresh behavior.
+- Allow dotted local `set` targets with `state_path_v1`. A command can update several map fields atomically. Lists remain whole values.
+- Add `global_state_v1` for shared reactive state across screens, modals and anchor flights. `set` routes keys prefixed with the configured global root to shared state. Member patches require both gates.
+- Add the `GlobalState` contract, `MemoryGlobalState` default and `Engine.globalState` host handle. Both boot APIs accept `globalState` and `globalStateRoot`. The handle serializes writes and rejects stale template writes at an account clear.
+
 ## 0.32.1
 
 - `swipe_layout` `on_changed` fires when the finger lifts off a dragged

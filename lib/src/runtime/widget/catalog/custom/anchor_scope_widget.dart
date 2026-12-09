@@ -4,10 +4,12 @@ import 'dart:collection';
 import 'package:flutter/widgets.dart';
 
 import 'package:sdui_engine/src/compile/compile.dart';
-import 'package:sdui_engine/src/ir/model/directive/_base.dart';
+import 'package:sdui_engine/src/compile/invalid_template_exception.dart';
+import 'package:sdui_engine/src/compile/schema/builtin_language.dart';
 
 import '../../../driver/driver_registry.dart';
 import '../../../engine_registries.dart';
+import '../../../log/engine_log.dart';
 import '../../../directive_subtree.dart';
 import '../../../util/props_resolver.dart';
 import '../../../wrapper/scope/scope.dart';
@@ -90,8 +92,8 @@ class _AnchorScopeHostState extends State<_AnchorScopeHost>
   /// Keys this widget's own box so anchor rects can be read in local space.
   final GlobalKey _boxKey = GlobalKey();
 
-  /// Compiled item directives, memoized by items key ([_directiveFor]).
-  final Map<String, Directive?> _compiled = {};
+  /// Compiled item directives, memoized by items key ([_compiledItem]).
+  final Map<String, CompileResult?> _compiled = {};
 
   /// Flights currently in the air, insertion order preserved for painting.
   final LinkedHashSet<_Flight> _flights = LinkedHashSet();
@@ -163,8 +165,8 @@ class _AnchorScopeHostState extends State<_AnchorScopeHost>
     required Duration duration,
     required Curve curve,
   }) {
-    final directive = _directiveFor(item);
-    if (directive == null || !mounted) return Future<void>.value();
+    final compiled = _compiledItem(item);
+    if (compiled == null || !mounted) return Future<void>.value();
 
     final controller = AnimationController(vsync: this, duration: duration);
     final animation = Tween<Offset>(
@@ -181,7 +183,11 @@ class _AnchorScopeHostState extends State<_AnchorScopeHost>
       // `_motion` timers), matching what a fresh node in the tree would do.
       content: Scope.ofState(
         const {},
-        child: DirectiveSubtree.mount(directive),
+        pathObservation: compiled.features.contains(
+          BuiltinLanguage.statePathFeature,
+        ),
+        globalStateRoot: compiled.globalStateRoot,
+        child: DirectiveSubtree.mount(compiled.directive),
       ),
       // `dispose()` also drives this (via finish()) after the widget has
       // already unmounted — setState would throw there, so plain removal
@@ -202,11 +208,11 @@ class _AnchorScopeHostState extends State<_AnchorScopeHost>
     return flight.done;
   }
 
-  /// Compiles `items[item]` into a [Directive], memoized for this widget's
+  /// Compiles `items[item]`, memoized for this widget's
   /// lifetime. `null` covers a missing key and a malformed template alike —
   /// both are the driver's "unknown item" no-op case, never a throw (a
   /// decorative flight must not be able to crash a reward flow).
-  Directive? _directiveFor(String item) => _compiled.putIfAbsent(item, () {
+  CompileResult? _compiledItem(String item) => _compiled.putIfAbsent(item, () {
     final template = widget.items[item];
     if (template is! Map) return null;
     try {
@@ -216,11 +222,25 @@ class _AnchorScopeHostState extends State<_AnchorScopeHost>
       DriverRegistry.ensureRegistered();
       // Registry-snapshot catalog: this runtime module cannot reach the
       // engine root for the boot catalog without re-creating an import cycle.
-      return Compile.build(
-        Map<String, Object?>.from(template),
-        const {},
-      ).directive;
-    } catch (_) {
+      return Compile.build(Map<String, Object?>.from(template), const {});
+    } catch (error) {
+      final requires = template['_requires'];
+      final enabled =
+          requires is List &&
+          requires.contains(BuiltinLanguage.globalStateFeature);
+      final missingGate =
+          error is InvalidTemplateException &&
+          error.message.contains(BuiltinLanguage.globalStateFeature);
+      if (enabled || missingGate) {
+        final path = error is InvalidTemplateException ? error.path : 'root';
+        final hint = missingGate
+            ? ' Declare "${BuiltinLanguage.globalStateFeature}" on the item.'
+            : '';
+        EngineLog.warn(
+          'Cannot compile global anchor item "$item" at $path.$hint',
+          tag: 'global',
+        );
+      }
       return null;
     }
   });

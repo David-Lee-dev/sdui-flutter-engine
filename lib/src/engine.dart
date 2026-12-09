@@ -3,6 +3,7 @@ import 'dart:async';
 import 'contract/error_observer.dart';
 import 'contract/external_command.dart';
 import 'contract/image_source.dart';
+import 'contract/global_state.dart';
 import 'contract/app_storage.dart';
 import 'contract/secure_storage.dart';
 import 'contract/telemetry_sink.dart';
@@ -16,6 +17,7 @@ import 'runtime/driver/net_driver.dart';
 import 'runtime/motion/_base.dart';
 import 'presentation/presentation.dart';
 import 'runtime/engine_presentation.dart';
+import 'runtime/environment/global_environment.dart';
 import 'package:sdui_engine/src/compile/schema/command_schema.dart';
 import 'package:sdui_engine/src/compile/schema/language_catalog.dart';
 import 'package:sdui_engine/src/compile/schema/widget_schema_registry.dart';
@@ -79,6 +81,8 @@ final class Engine {
     Map<String, Object? Function(List<Object?>)> functions = const {},
     SduiPresentation presentation = const SduiPresentation(),
     SduiErrorObserver? errorObserver,
+    GlobalState? globalState,
+    String globalStateRoot = 'global',
     LogLevel? debugLogLevel,
     void Function(String line)? logOutput,
   }) {
@@ -91,6 +95,9 @@ final class Engine {
         'process-wide and freezes at first boot.',
       );
     }
+    GlobalStateSession.validate(globalState, globalStateRoot);
+    WidgetSchemaRegistry.globalStateRoot = globalStateRoot;
+    if (globalState != null) GlobalStateSession.install(globalState);
     if (debugLogLevel != null) {
       EngineLog.configure(minLevel: debugLogLevel, colors: true);
     }
@@ -143,6 +150,7 @@ final class Engine {
   /// runtime-registered customs still validate.
   static LanguageCatalog snapshotCatalog() => LanguageCatalog(
     widgets: WidgetSchemaRegistry.all(),
+    globalStateRoot: WidgetSchemaRegistry.globalStateRoot,
     commands: CommandSchemaRegistry.all(),
     motions: {...MotionFactory.types(), ...MotionPresets.names()},
     transitions: PageTransitionFactory.types(),
@@ -156,5 +164,12 @@ final class Engine {
   static LanguageCatalog? _catalog;
 
   /// Clears the boot-time catalog so tests can initialize again.
-  static void resetForTest() => _catalog = null;
+  static void resetForTest() {
+    _catalog = null;
+    WidgetSchemaRegistry.globalStateRoot = 'global';
+    GlobalStateSession.reset();
+  }
+
+  /// The active coordinated handle for reading and writing shared state.
+  static GlobalState get globalState => GlobalStateSession.current;
 }

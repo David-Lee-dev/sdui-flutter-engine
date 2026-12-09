@@ -5,7 +5,7 @@ part of '_base.dart';
 /// [as] and [index] name the per-item frame variables. [keyExpression] is
 /// required to preserve identity during reconciliation and reordering.
 final class LoopDirective extends Directive {
-  const LoopDirective({
+  LoopDirective({
     required this.source,
     required this.as,
     required this.index,
@@ -54,4 +54,12 @@ final class LoopDirective extends Directive {
     // of their external dependencies.
     ...CompiledValue.rootsOf(wrapParams),
   };
+
+  late final dependencies = DependencyPaths([
+    ...CompiledValue.pathsOf({'source': source}),
+    ...keyExpression.paths.segments.where(
+      (path) => path.first != as && path.first != index,
+    ),
+    ...CompiledValue.pathsOf(wrapParams),
+  ]);
 }

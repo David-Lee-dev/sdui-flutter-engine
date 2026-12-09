@@ -11,6 +11,7 @@ final class PlainDirective extends Directive {
     required this.props,
     required this.children,
     required this.roots,
+    this.dependencies,
     this.on = const {},
     this.timing = const {},
     this.onEvent = const {},
@@ -39,6 +40,8 @@ final class PlainDirective extends Directive {
   /// This includes properties and motion parameters so changes re-resolve every
   /// compiled layer and undeclared dependencies fail consistently.
   final Set<String> roots;
+
+  final DependencyPaths? dependencies;
 
   /// Maps `_on` event names to actions resolved by the action host.
   final Map<String, String> on;

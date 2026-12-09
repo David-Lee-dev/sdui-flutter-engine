@@ -7,7 +7,7 @@ part of '_base.dart';
 /// the duration/curve tween with a physical simulation. [velocityAs], when
 /// set, names a second variable carrying the value's current velocity.
 final class MorphDirective extends Directive {
-  const MorphDirective({
+  MorphDirective({
     required this.to,
     required this.as,
     required this.child,
@@ -92,4 +92,9 @@ final class MorphDirective extends Directive {
   Set<String> get roots => {...to.roots, ...?from?.roots, ...?trigger?.roots}
     ..remove(as)
     ..remove(velocityAs);
+
+  late final observedDependencies = DependencyPaths([
+    ...to.paths.segments,
+    ...?trigger?.paths.segments,
+  ]);
 }

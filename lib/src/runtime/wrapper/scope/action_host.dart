@@ -6,6 +6,7 @@ import 'package:sdui_engine/src/contract/error_observer.dart';
 import 'package:sdui_engine/src/ir/model/action/command.dart';
 import 'package:sdui_engine/src/ir/expression.dart';
 import '../../environment/_base.dart';
+import '../../environment/global_environment.dart';
 import '../../environment/map_environment.dart';
 import '../../environment/scope/scope_environment.dart';
 import '../../interpreter/expression_evaluator.dart';
@@ -102,6 +103,7 @@ final class ActionHost implements ActionSink {
       return;
     }
     final readEnv = event == null ? env : _shadow(env, {'event': event});
+    final globalAction = GlobalEnvironment.actionFor(env);
     if (action.dedupe) {
       if (_inflight.contains(name)) {
         EngineLog.action.deduped(name);
@@ -116,6 +118,7 @@ final class ActionHost implements ActionSink {
             readEnv,
             <Future<void>>[],
             current,
+            globalAction: globalAction,
             event: event,
           ),
         ).whenComplete(() => _inflight.remove(name)),
@@ -129,6 +132,7 @@ final class ActionHost implements ActionSink {
             readEnv,
             <Future<void>>[],
             current,
+            globalAction: globalAction,
             event: event,
           ),
         ),
@@ -161,6 +165,7 @@ final class ActionHost implements ActionSink {
       return;
     }
     final readEnv = event == null ? env : _shadow(env, {'event': event});
+    final globalAction = GlobalEnvironment.actionFor(env);
     await _runLogged(
       name,
       () => _runFlow(
@@ -168,6 +173,7 @@ final class ActionHost implements ActionSink {
         readEnv,
         <Future<void>>[],
         current,
+        globalAction: globalAction,
         event: event,
       ),
     );
@@ -194,6 +200,7 @@ final class ActionHost implements ActionSink {
     ActionInvocation invocation, {
     String? branchOrigin,
     required Object? event,
+    required GlobalAction? globalAction,
   }) async {
     for (final batch in flow) {
       // A completed driver cannot be cancelled, but its continuations can.
@@ -207,6 +214,7 @@ final class ActionHost implements ActionSink {
             invocation,
             branchOrigin: branchOrigin,
             event: event,
+            globalAction: globalAction,
           ),
         ),
       );
@@ -220,6 +228,7 @@ final class ActionHost implements ActionSink {
     ActionInvocation invocation,
     String? branchOrigin,
     Object? event,
+    GlobalAction? globalAction,
   ) => DriverContext(
     params: params,
     event: event,
@@ -227,12 +236,13 @@ final class ActionHost implements ActionSink {
     isCancelled: () => _disposed,
     invocation: invocation,
     branchOrigin: branchOrigin,
+    globalAction: globalAction,
     host: host,
     onOwnerDispose: _registerDisposal,
     watchTruthy: (name, onTruthy) {
       final expression = command.params[name];
       if (expression is! Expression) return () {};
-      final listenable = readEnv.listen(expression.roots);
+      final listenable = readEnv.observe(expression.paths, expression.roots);
       var removed = false;
       late void Function() check;
       void remove() {
@@ -267,6 +277,7 @@ final class ActionHost implements ActionSink {
     ActionInvocation invocation, {
     String? branchOrigin,
     required Object? event,
+    required GlobalAction? globalAction,
   }) async {
     if (_disposed) return;
     final guard = command.when;
@@ -281,24 +292,16 @@ final class ActionHost implements ActionSink {
       if (!pass) return;
     }
     if (command.background) {
-      background.add(_fireBackground(command, readEnv, invocation, event));
+      background.add(
+        _fireBackground(command, readEnv, invocation, event, globalAction),
+      );
       return;
     }
     try {
       try {
         Object? data;
         var ok = true;
-        final watched =
-            DriverRegistry.resolveOrNull(command.type)?.watchedParams ??
-            const {};
-        final params = {
-          ...ExpressionEvaluator.resolveMap({
-            for (final entry in command.params.entries)
-              if (!watched.contains(entry.key)) entry.key: entry.value,
-          }, readEnv),
-          for (final key in watched)
-            if (command.params.containsKey(key)) key: command.params[key],
-        };
+        final params = _resolveParams(command, readEnv, globalAction);
         final ctx = _context(
           command,
           readEnv,
@@ -306,6 +309,7 @@ final class ActionHost implements ActionSink {
           invocation,
           branchOrigin,
           event,
+          globalAction,
         );
         final pending = _observer.begin(
           command,
@@ -342,6 +346,7 @@ final class ActionHost implements ActionSink {
                 invocation,
                 branchOrigin: ActionOrigin.dismiss,
                 event: event,
+                globalAction: globalAction,
               );
             }
           } else if (error is DriverError &&
@@ -359,6 +364,7 @@ final class ActionHost implements ActionSink {
                 invocation,
                 branchOrigin: ActionOrigin.error,
                 event: event,
+                globalAction: globalAction,
               );
             } else {
               _report(error, stack);
@@ -373,6 +379,7 @@ final class ActionHost implements ActionSink {
             invocation,
             branchOrigin: ActionOrigin.then,
             event: event,
+            globalAction: globalAction,
           );
         }
       } finally {
@@ -384,6 +391,7 @@ final class ActionHost implements ActionSink {
             invocation,
             branchOrigin: ActionOrigin.always,
             event: event,
+            globalAction: globalAction,
           );
         }
       }
@@ -398,19 +406,11 @@ final class ActionHost implements ActionSink {
     Environment readEnv,
     ActionInvocation invocation,
     Object? event,
+    GlobalAction? globalAction,
   ) async {
     CommandMeasurement? measurement;
     try {
-      final watched =
-          DriverRegistry.resolveOrNull(command.type)?.watchedParams ?? const {};
-      final params = {
-        ...ExpressionEvaluator.resolveMap({
-          for (final entry in command.params.entries)
-            if (!watched.contains(entry.key)) entry.key: entry.value,
-        }, readEnv),
-        for (final key in watched)
-          if (command.params.containsKey(key)) key: command.params[key],
-      };
+      final params = _resolveParams(command, readEnv, globalAction);
       final pending = _observer.begin(
         command,
         params,
@@ -429,6 +429,7 @@ final class ActionHost implements ActionSink {
         invocation,
         ActionOrigin.background,
         event,
+        globalAction,
       );
       await DriverRegistry.resolve(command.type).run(ctx);
       measurement.complete(outcome: _disposed ? 'cancelled' : 'success');
@@ -439,6 +440,24 @@ final class ActionHost implements ActionSink {
       );
       _reportBackground(error, stack);
     }
+  }
+
+  Map<String, Object?> _resolveParams(
+    Command command,
+    Environment readEnv,
+    GlobalAction? globalAction,
+  ) {
+    final watched =
+        DriverRegistry.resolveOrNull(command.type)?.watchedParams ?? const {};
+    final params = {
+      ...ExpressionEvaluator.resolveMap({
+        for (final entry in command.params.entries)
+          if (!watched.contains(entry.key)) entry.key: entry.value,
+      }, readEnv),
+      for (final key in watched)
+        if (command.params.containsKey(key)) key: command.params[key],
+    };
+    return globalAction == null ? params : materializeGlobalParameters(params);
   }
 
   static String _outcome(Object error) {
