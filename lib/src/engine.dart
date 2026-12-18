@@ -5,6 +5,7 @@ import 'contract/external_command.dart';
 import 'contract/image_source.dart';
 import 'contract/global_state.dart';
 import 'contract/app_storage.dart';
+import 'contract/asset_source.dart';
 import 'contract/secure_storage.dart';
 import 'contract/telemetry_sink.dart';
 import 'contract/model_3d_source.dart';
@@ -32,6 +33,7 @@ import 'runtime/driver/external_driver.dart';
 import 'runtime/engine_catalog.dart';
 import 'runtime/engine_errors.dart';
 import 'runtime/log/engine_log.dart';
+import 'runtime/media/asset_source_registry.dart';
 import 'runtime/media/image_source_registry.dart';
 import 'runtime/media/shader_registry.dart';
 import 'runtime/media/model_3d_source_registry.dart';
@@ -60,6 +62,8 @@ final class Engine {
   /// @param model3dSource Optional 3D renderer for the `model_3d` widget; without
   ///   one, `model_3d` renders its poster only. Its [Model3dSource.warmUp] runs in
   ///   the background once boot completes.
+  /// @param assetSource Optional asset byte reader for the `model_2d` widget;
+  ///   without one, `model_2d` keeps its layout empty and reports `on_error`.
   /// @param widgets App-owned widget specs keyed by their template `_type`.
   ///   Use this for widgets that need an SDK the engine must not depend on —
   ///   the engine only routes the type, exactly as it does for
@@ -70,6 +74,7 @@ final class Engine {
     required ImageSource imageSource,
     required VideoSource videoSource,
     Model3dSource? model3dSource,
+    AssetSource? assetSource,
     required AppStorage appStorage,
     required SecureStorage secureStorage,
     required TickerModeSource tickerMode,
@@ -106,6 +111,7 @@ final class Engine {
     ImageSourceRegistry.install(imageSource);
     VideoSourceRegistry.install(videoSource);
     if (model3dSource != null) Model3dSourceRegistry.install(model3dSource);
+    if (assetSource != null) AssetSourceRegistry.install(assetSource);
     TickerModeSourceRegistry.install(tickerMode);
     DriverRegistry.installEngineOwned(
       NetDriver(client: networkClient, protocols: networkProtocols),

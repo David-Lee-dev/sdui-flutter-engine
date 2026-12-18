@@ -1,6 +1,6 @@
 # Media
 
-The `image`, `video`, and `model_3d` widgets delegate source resolution to app-installed policies while retaining template-facing presentation behavior in the engine.
+The `image`, `video`, `model_2d` and `model_3d` widgets delegate source resolution to app-installed policies while retaining template-facing presentation behavior in the engine.
 
 ## Images
 
@@ -42,6 +42,11 @@ show_controls: true
 fit: contain
 on_end: finished
 ```
+
+
+## Sprites
+
+See the full [`model_2d` widget reference](widgets/custom/model_2d.md). `AssetSource.load(src)` returns the bytes of an absolute asset path such as `/assets/3f9a12c4.json`; the app decides whether they come from a bundled copy, a cache or the network. `assetSource` is optional: without it `model_2d` keeps its layout empty and dispatches `on_error`. The engine parses and validates the sprite JSON, decodes the images it names and draws them itself; no renderer is injected.
 
 ## 3D models
 

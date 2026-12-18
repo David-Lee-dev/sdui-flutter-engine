@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0
+
+- Add the `model_2d` widget with `format: sprite` (`model_2d_sprite_v1`, required in `_requires`). It plays an external sprite JSON (version 1) on one timeline: atlas frame switches, layer opacity and visibility, and weighted skeletal deformation of textured meshes. `animation`, `animation_trigger` and `playing` control playback; `on_ready`, `on_error` and `on_end` report loading, failure and the end of a non-looping clip. Schema, limits and a sample: `docs/widgets/custom/model_2d.md`.
+- Add the optional `AssetSource` contract and the `assetSource` parameter of `Sdui.initialize` and `Engine.initialize`. `model_2d` reads its JSON and images through it; existing apps need no change.
+- Sprite definitions never live in templates: a `model_2d` node with an inline definition fails compilation. `src` and every image path in the JSON must be absolute asset paths; invalid input reads nothing and dispatches `on_error`, keeping the layout.
+
 ## 0.33.1
 
 - Add the `tab_bar_view` `keep_alive` prop to preserve page state and scroll position across tab switches. Defaults to `false`.

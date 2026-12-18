@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:sdui_engine/src/compile/schema/widget_schema_registry.dart';
 import 'package:sdui_engine/src/contract/image_source.dart';
 import 'package:sdui_engine/src/contract/global_state.dart';
 import 'package:sdui_engine/src/contract/app_storage.dart';
+import 'package:sdui_engine/src/contract/asset_source.dart';
 import 'package:sdui_engine/src/contract/secure_storage.dart';
 import 'package:sdui_engine/src/contract/model_3d_source.dart';
 import 'package:sdui_engine/src/contract/video_source.dart';
@@ -14,6 +16,7 @@ import 'package:sdui_engine/src/runtime/motion/_base.dart';
 import 'package:sdui_engine/src/contract/network_client.dart';
 import 'package:sdui_engine/src/engine.dart';
 import 'package:sdui_engine/src/runtime/driver/driver_registry.dart';
+import 'package:sdui_engine/src/runtime/media/asset_source_registry.dart';
 import 'package:sdui_engine/src/runtime/media/image_source_registry.dart';
 import 'package:sdui_engine/src/runtime/media/model_3d_source_registry.dart';
 import 'package:sdui_engine/src/runtime/media/video_source_registry.dart';
@@ -51,6 +54,11 @@ final class _Model3dSource extends Model3dSource {
 
   @override
   Future<void> warmUp() async => warmUps++;
+}
+
+final class _AssetSource implements AssetSource {
+  @override
+  Future<Uint8List> load(String src) => throw UnimplementedError();
 }
 
 class _AppStorage implements AppStorage {
@@ -151,6 +159,7 @@ void main() {
       ImageSourceRegistry.reset();
       VideoSourceRegistry.reset();
       Model3dSourceRegistry.reset();
+      AssetSourceRegistry.reset();
       TickerModeSourceRegistry.reset();
     });
 
@@ -210,6 +219,39 @@ void main() {
           () => Model3dSourceRegistry.install(_Model3dSource()),
           throwsStateError,
         );
+      });
+
+      test('assetSource를 설치하고 부팅 뒤 바꾸지 못하게 얼린다', () {
+        final source = _AssetSource();
+        Engine.initialize(
+          networkClient: const _NetworkClient(),
+          imageSource: const _ImageSource(),
+          videoSource: const _VideoSource(),
+          assetSource: source,
+          appStorage: _AppStorage(),
+          secureStorage: _SecureStorage(),
+          tickerMode: const TestTickerModeSource(),
+        );
+
+        expect(AssetSourceRegistry.current, same(source));
+        expect(
+          () => AssetSourceRegistry.install(_AssetSource()),
+          throwsStateError,
+        );
+      });
+
+      test('assetSource가 없으면 비워 두고 기존 부팅은 그대로 된다', () {
+        Engine.initialize(
+          networkClient: const _NetworkClient(),
+          imageSource: const _ImageSource(),
+          videoSource: const _VideoSource(),
+          appStorage: _AppStorage(),
+          secureStorage: _SecureStorage(),
+          tickerMode: const TestTickerModeSource(),
+        );
+
+        expect(AssetSourceRegistry.current, isNull);
+        expect(Engine.catalog!.widgets, contains('model_2d'));
       });
 
       test('tickerMode를 설치하고 부팅 뒤 바꾸지 못하게 얼린다 (R11)', () {

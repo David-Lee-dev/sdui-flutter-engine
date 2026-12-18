@@ -118,6 +118,7 @@ final class TemplateValidator {
         if (schema.kind == WidgetKind.bound) _checkBind(node, writable);
         if (node.type == 'shape') _checkShape(node);
         if (node.type == 'animated_text') _checkTextEffect(node);
+        if (node.type == 'model_2d') _checkModel2d(node);
         if (node.type == 'layout_builder' && _intrinsicDepth > 0) {
           throw InvalidTemplateException(
             node.path,
@@ -718,6 +719,20 @@ final class TemplateValidator {
         'unknown animated_text effect "$type" '
         '(supported: ${BuiltinLanguage.textEffects.join(", ")}; typo?).',
       );
+    }
+  }
+
+  /// Rejects a `model_2d` node that defines its sprite inline, with or
+  /// without `src`: the definition lives only in the external JSON.
+  void _checkModel2d(PlainDirective node) {
+    for (final key in BuiltinLanguage.model2dInlineKeys) {
+      if (node.props.containsKey(key)) {
+        throw InvalidTemplateException(
+          node.path,
+          '"model_2d" defines "$key" inline; put the sprite definition in '
+          'the JSON its "src" names.',
+        );
+      }
     }
   }
 

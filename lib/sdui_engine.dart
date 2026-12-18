@@ -26,6 +26,7 @@ export 'src/contract/image_source.dart'
         PendingImage,
         ReadyImage;
 export 'src/contract/app_storage.dart' show AppStorage;
+export 'src/contract/asset_source.dart' show AssetSource;
 export 'src/contract/global_state.dart' show GlobalState;
 export 'src/contract/screen_loader.dart' show LoadedScreen, ScreenLoader;
 export 'src/contract/external_command.dart'

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'dart:typed_data';
+
+import 'package:sdui_engine/src/runtime/media/asset_source_registry.dart';
 import 'package:sdui_engine/src/runtime/motion/ticker_mode_source_registry.dart';
 import 'package:sdui_engine/testing.dart';
 
@@ -9,6 +12,11 @@ import '../../support/test_ticker_mode_source.dart';
 final class _FakeImageSource implements ImageSource {
   @override
   ImageResult resolve(ImageRequest request) => const NoImage();
+}
+
+final class _FakeAssetSource implements AssetSource {
+  @override
+  Future<Uint8List> load(String src) => throw UnimplementedError();
 }
 
 final class _FakeVideoSource implements VideoSource {
@@ -129,6 +137,29 @@ void main() {
         expect(DriverRegistry.knows('sys_haptic'), isTrue);
         expect(DriverRegistry.knows('net'), isTrue);
       });
+
+      test(
+        'assetSource is forwarded to Engine and cleared by the test reset',
+        () {
+          final source = _FakeAssetSource();
+          Sdui.initialize(
+            screenLoader: _FakeLoader(),
+            networkClient: _FakeNetworkClient(),
+            imageSource: _FakeImageSource(),
+            videoSource: _FakeVideoSource(),
+            assetSource: source,
+            appStorage: _FakeAppStorage(),
+            secureStorage: _FakeSecureStorage(),
+            tickerMode: const TestTickerModeSource(),
+          );
+          expect(AssetSourceRegistry.current, same(source));
+
+          resetEngineForTest();
+          expect(AssetSourceRegistry.current, isNull);
+          AssetSourceRegistry.install(source);
+          expect(AssetSourceRegistry.current, same(source));
+        },
+      );
 
       test('screenLoader before initialize throws', () {
         expect(() => Sdui.screenLoader, throwsStateError);

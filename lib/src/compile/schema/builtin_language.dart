@@ -590,6 +590,11 @@ abstract final class BuiltinLanguage {
       produces: LayoutProtocol.box,
       childProtocol: LayoutProtocol.box,
     ),
+    'model_2d': WidgetSchema(
+      kind: WidgetKind.action,
+      produces: LayoutProtocol.box,
+      childProtocol: LayoutProtocol.box,
+    ),
     'model_3d': WidgetSchema(
       kind: WidgetKind.action,
       produces: LayoutProtocol.box,
@@ -744,6 +749,18 @@ abstract final class BuiltinLanguage {
 
   /// Literal values a `shape` item's `op` may take.
   static const Set<String> shapeOps = {'union', 'subtract', 'intersect'};
+
+  /// Sprite definition keys a `model_2d` node may not carry: the definition
+  /// lives only in the external JSON its `src` names.
+  static const List<String> model2dInlineKeys = [
+    'images',
+    'frames',
+    'bones',
+    'joints',
+    'layers',
+    'mesh',
+    'animations',
+  ];
 
   /// Literal values an `animated_text` `effect.type` may take.
   static const Set<String> textEffects = {

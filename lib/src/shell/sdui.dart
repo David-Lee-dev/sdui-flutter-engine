@@ -9,6 +9,7 @@ import '../contract/network_client.dart';
 import '../shell/sdui_service.dart';
 import '../contract/image_source.dart';
 import '../contract/global_state.dart';
+import '../contract/asset_source.dart';
 import '../contract/model_3d_source.dart';
 import '../contract/app_storage.dart';
 import '../contract/screen_loader.dart';
@@ -86,6 +87,11 @@ final class Sdui {
   /// and without it `model_3d` shows its poster only. Its warm-up runs in the
   /// background after boot.
   ///
+  /// [assetSource] is optional: it reads the bytes of the `model_2d` widget's
+  /// sprite JSON and images (bundled first, cache or network — the app's
+  /// policy). Without it `model_2d` keeps its layout empty and reports
+  /// `on_error`.
+  ///
   /// [preloadScreens] are loaded through [screenLoader] into an SDK-owned
   /// cache once configuration succeeds: a cached screen renders on its first
   /// frame and applies its root `_transition`. The returned future completes
@@ -101,6 +107,7 @@ final class Sdui {
     required ImageSource imageSource,
     required VideoSource videoSource,
     Model3dSource? model3dSource,
+    AssetSource? assetSource,
     required AppStorage appStorage,
     required SecureStorage secureStorage,
     required TickerModeSource tickerMode,
@@ -136,6 +143,7 @@ final class Sdui {
       imageSource: imageSource,
       videoSource: videoSource,
       model3dSource: model3dSource,
+      assetSource: assetSource,
       appStorage: appStorage,
       secureStorage: secureStorage,
       tickerMode: tickerMode,

@@ -2,6 +2,7 @@ import 'package:sdui_engine/src/compile/schema/command_schema.dart';
 import 'package:sdui_engine/src/compile/schema/widget_schema_registry.dart';
 
 import 'driver/driver_registry.dart';
+import 'media/asset_source_registry.dart';
 import 'media/image_source_registry.dart';
 import 'media/model_3d_source_registry.dart';
 import 'media/video_source_registry.dart';
@@ -30,6 +31,7 @@ final class EngineCatalog {
     ImageSourceRegistry.freeze();
     VideoSourceRegistry.freeze();
     Model3dSourceRegistry.freeze();
+    AssetSourceRegistry.freeze();
     TickerModeSourceRegistry.freeze();
   }
 }

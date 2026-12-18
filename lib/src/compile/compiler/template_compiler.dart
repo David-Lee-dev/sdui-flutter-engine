@@ -140,6 +140,8 @@ final class TemplateCompiler {
     // older engines ignore the `_motion` key and reject `_morph._fps` as an
     // unknown key, so a template that needs the limit declares it.
     'motion_fps_v1',
+    // 0.34.0: the `model_2d` widget with `format: sprite`.
+    'model_2d_sprite_v1',
     BuiltinLanguage.statePathFeature,
     BuiltinLanguage.globalStateFeature,
   };
@@ -212,7 +214,8 @@ final class TemplateCompiler {
   /// at the first `anchored_overlay` or `anchored` node, or `_motion` with
   /// `exit_delay`, when `anchored_overlay_v1` is not, and at the first scope
   /// with an `exit_back` hook when `lifecycle_exit_back_v1` is not, and at
-  /// the first `animated_text` node when `animated_text_v1` is not.
+  /// the first `animated_text` node when `animated_text_v1` is not, and at the
+  /// first `model_2d` node when `model_2d_sprite_v1` is not.
   static Directive _gateFeatures(Directive root, Set<String> requires) {
     if (!requires.contains('wait_v1')) {
       final path = _firstPath(
@@ -295,6 +298,18 @@ final class TemplateCompiler {
         throw InvalidTemplateException(
           path,
           '"animated_text" needs "animated_text_v1" in "_requires".',
+        );
+      }
+    }
+    if (!requires.contains('model_2d_sprite_v1')) {
+      final path = _firstPath(
+        root,
+        (d) => d is PlainDirective && d.type == 'model_2d' ? d.path : null,
+      );
+      if (path != null) {
+        throw InvalidTemplateException(
+          path,
+          '"model_2d" needs "model_2d_sprite_v1" in "_requires".',
         );
       }
     }

@@ -17,6 +17,7 @@ import 'src/compile/schema/widget_schema_registry.dart';
 import 'src/contract/network_client.dart';
 import 'src/runtime/driver/net_driver.dart';
 import 'src/runtime/driver/driver_registry.dart';
+import 'src/runtime/media/asset_source_registry.dart';
 import 'src/runtime/media/image_source_registry.dart';
 import 'src/runtime/media/model_3d_source_registry.dart';
 import 'src/runtime/media/shader_registry.dart';
@@ -62,6 +63,7 @@ void resetEngineForTest() {
   ImageSourceRegistry.reset();
   VideoSourceRegistry.reset();
   Model3dSourceRegistry.reset();
+  AssetSourceRegistry.reset();
   TickerModeSourceRegistry.reset();
   ShaderRegistry.reset();
 }
