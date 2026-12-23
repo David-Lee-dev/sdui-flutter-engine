@@ -25,7 +25,7 @@ Show the node with `_if` and turn presence on with `_presence: true`. A badge ta
 
 Enter stagger: give each card a `_motion` with a growing `delay`. Exit stagger: give each card `on: both` and a growing `exit_delay` in the reverse order, and set `barrier_exit_delay` so the dim fades after the last card.
 
-While open, a system back dispatches `on_dismiss` instead of popping the route. Without `on_dismiss` the dim only blocks input and back pops as usual.
+While open, a system back dispatches `on_dismiss` instead of popping the route. Without `on_dismiss` the dim only blocks input and back pops as usual. Inside a [`modal`](../../commands/modal.md#system-back) body the back closes this layer first, then the modal.
 
 ## Protocol
 

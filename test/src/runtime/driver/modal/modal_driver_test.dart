@@ -92,6 +92,58 @@ void main() {
     modalId: request.modalId,
     resolveExitReason: request.resolveExitReason,
   );
+  group('Router 없는 마운트의 시스템 백', () {
+    tearDown(() {
+      _host?.overlay?.dispose();
+      _host = null;
+    });
+
+    testWidgets('중첩 모달을 위에서부터 한 번에 하나씩 닫고 페이지는 남긴다', (tester) async {
+      await _mountOverlay(
+        tester,
+        modalTemplates: const {
+          ..._templates,
+          'second': {'_type': 'text', 'value': '둘째'},
+        },
+      );
+      final ends = <Object?>[];
+      for (final id in ['sample', 'second']) {
+        const ModalDriver()
+            .run(_ctx({'modal': id}))
+            .then<void>(
+              ends.add,
+              onError: (Object e) => ends.add((id, (e as DriverError).code)),
+            )
+            .ignore();
+      }
+      await tester.pumpAndSettle();
+
+      // ignore: invalid_use_of_protected_member
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(ends, [('second', DriverError.dismissed)]);
+      expect(find.text('모달내용'), findsOneWidget);
+
+      // ignore: invalid_use_of_protected_member
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(ends.last, ('sample', DriverError.dismissed));
+      expect(find.byType(Scaffold), findsOneWidget);
+    });
+
+    testWidgets('dismissible: false 모달은 백을 소비하고 남는다', (tester) async {
+      await _mountOverlay(tester, modalTemplates: _templates);
+      const ModalDriver().run(_ctx({..._open, 'dismissible': false})).ignore();
+      await tester.pumpAndSettle();
+
+      // ignore: invalid_use_of_protected_member
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+
+      expect(find.text('모달내용'), findsOneWidget);
+    });
+  });
+
   group('ModalDriver', () {
     tearDown(() {
       _host?.overlay?.dispose();

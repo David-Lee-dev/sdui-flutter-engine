@@ -30,7 +30,7 @@ The hook action runs with the action origin `exit_back`. While its foreground fl
 
 `Sdui.router` installs a root back dispatcher that first runs the normal back flow:
 
-1. child back dispatchers,
+1. child back dispatchers: an app's `BackButtonListener`, and since 0.34.1 every visible open [`modal`](commands/modal.md#system-back),
 2. the go_router delegate: nested shell and root navigators pop their top route,
 3. `PopScope(canPop: false)` blocks the pop,
 4. a go_router `onExit` that returns `false` vetoes leaving the route.
@@ -59,4 +59,4 @@ MaterialApp.router(
 );
 ```
 
-The engine does not change this signal. Keeping it `true` also turns off the OS predictive "back to home" animation at the root, since Flutter now decides the exit.
+The engine sets this signal only through Flutter's own route state: while a [`modal`](commands/modal.md#system-back) is open the route beneath blocks pops, so Flutter reports `true` and returns to the right value when the modal closes. An `exit_back` hook alone does not change it. Keeping it `true` also turns off the OS predictive "back to home" animation at the root, since Flutter now decides the exit.

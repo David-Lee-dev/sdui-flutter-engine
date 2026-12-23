@@ -132,6 +132,25 @@ abstract interface class ModalHandle {
   void requestClose(Object? result);
 }
 
+/// Lets a layer opened inside a modal body take a system back before the modal.
+///
+/// The body is no route of its own, so a `PopScope` in it would block the page
+/// beneath the modal instead.
+class ModalBackScope extends InheritedWidget {
+  const ModalBackScope({super.key, required this.layers, required super.child});
+
+  /// The dismiss callbacks of the open layers, the topmost last.
+  final List<VoidCallback> layers;
+
+  /// Returns the enclosing modal's layers, or `null` outside a modal body.
+  static List<VoidCallback>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ModalBackScope>()?.layers;
+
+  @override
+  bool updateShouldNotify(ModalBackScope oldWidget) =>
+      layers != oldWidget.layers;
+}
+
 /// Exposes an [EngineHost] to the mounted widget subtree.
 class EngineHostScope extends InheritedWidget {
   const EngineHostScope({super.key, required this.host, required super.child});

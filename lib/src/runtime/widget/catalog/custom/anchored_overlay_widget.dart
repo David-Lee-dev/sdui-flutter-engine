@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../engine_host.dart';
 import '../../../engine_registries.dart';
 import '../../../motion/_base.dart';
 import '../../../motion/atom/fade.dart';
@@ -100,6 +101,9 @@ class _AnchoredOverlayHost extends StatefulWidget {
 class _AnchoredOverlayHostState extends State<_AnchoredOverlayHost> {
   final OverlayPortalController _portal = OverlayPortalController();
 
+  /// The enclosing modal's layers, `null` outside a modal body.
+  List<VoidCallback>? _modalLayers;
+
   @override
   void initState() {
     super.initState();
@@ -107,19 +111,61 @@ class _AnchoredOverlayHostState extends State<_AnchoredOverlayHost> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final layers = ModalBackScope.of(context);
+    if (!identical(layers, _modalLayers)) _modalLayers?.remove(_onModalBack);
+    _modalLayers = layers;
+    _syncModalBack();
+  }
+
+  @override
+  void didUpdateWidget(_AnchoredOverlayHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncModalBack();
+  }
+
+  @override
+  void dispose() {
+    _modalLayers?.remove(_onModalBack);
+    super.dispose();
+  }
+
+  /// Keeps this layer among the modal's exactly while it can be dismissed.
+  void _syncModalBack() {
+    final layers = _modalLayers;
+    if (layers == null) return;
+    if (_dismiss == null) {
+      layers.remove(_onModalBack);
+    } else if (!layers.contains(_onModalBack)) {
+      layers.add(_onModalBack);
+    }
+  }
+
+  void _onModalBack() => _dismiss?.call();
+
+  VoidCallback? get _dismiss {
     final action = widget.onDismiss;
     final dispatch = widget.dispatch;
     // A leaving layer no longer dismisses: the action already ran, and
     // running it again could open the layer back.
-    final VoidCallback? dismiss =
-        action == null || dispatch == null || PresenceScope.exitingOf(context)
+    return action == null ||
+            dispatch == null ||
+            PresenceScope.exitingOf(context)
         ? null
         : () => dispatch.handle(action);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dismiss = _dismiss;
+    // In a modal body the route is the page beneath: the modal hands its
+    // backs to this layer instead.
+    final onRoute = _modalLayers == null;
     return PopScope(
-      canPop: dismiss == null,
+      canPop: dismiss == null || !onRoute,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) dismiss?.call();
+        if (!didPop && onRoute) dismiss?.call();
       },
       child: OverlayPortal(
         controller: _portal,

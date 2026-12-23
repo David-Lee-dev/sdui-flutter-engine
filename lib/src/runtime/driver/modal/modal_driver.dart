@@ -74,6 +74,7 @@ class ModalDriver extends Driver {
         dismissible: params['dismissible'] != false,
         background: params['background'],
         controller: open.controller,
+        isTop: () => identical(host.modalStack.lastOrNull, open),
         onClosed: (result, dismissed) => _finish(open, result, dismissed),
       ),
     );

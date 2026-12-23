@@ -10,7 +10,7 @@ The `modal` command opens or closes engine-rendered modal templates on the host 
 | `variant` | string | `dialog`, `bottom_sheet` | `dialog` | Yes | Any value other than `bottom_sheet` selects dialog. |
 | `align` | string | resolved by modal frame | `null` | Yes | Dialog alignment hint. |
 | `motion` | string | motion atom/preset, `none`, `fade` | native entrance | Yes | Replaces a bottom sheet's native slide; dialogs already fade. |
-| `dismissible` | bool | — | `true` | Yes | Whether backdrop tap dismisses. |
+| `dismissible` | bool | — | `true` | Yes | Whether a backdrop tap or an Android system back dismisses. |
 | `background` | color string | engine color syntax, `none` | theme `colorScheme.surface` | Yes | Body background for `open`; `none` makes it transparent. |
 | `return` | any | — | `null` | Yes | `close` result returned to the pending `open` command. |
 
@@ -41,7 +41,7 @@ Sdui.initialize(
 | `dialogMaxHeightFactor` | `0.9` | Dialog height cap as a fraction of keyboard-adjusted height. |
 | `dialogWidthFactor` | `0.9` | Dialog width as a fraction of viewport width. |
 
-Dialogs scroll their content within their configured height cap; bottom sheets let their template own scrolling. The command-level `background` still controls the body surface independently of the injected chrome. Missing template throws `MODAL_NOT_FOUND`; missing host/overlay throws `NO_OVERLAY`. Backdrop dismissal emits reserved `DISMISSED` and routes to `_dismiss`. `close` affects the top modal and is a no-op for an empty stack.
+Dialogs scroll their content within their configured height cap; bottom sheets let their template own scrolling. The command-level `background` still controls the body surface independently of the injected chrome. Missing template throws `MODAL_NOT_FOUND`; missing host/overlay throws `NO_OVERLAY`. Dismissal by the backdrop or a system back emits reserved `DISMISSED` and routes to `_dismiss`. `close` affects the top modal and is a no-op for an empty stack.
 
 ```yaml
 _type: modal
@@ -64,6 +64,28 @@ _type: modal
 method: close
 return: { confirmed: true }
 ```
+
+## System back
+
+Since 0.34.1 an Android system back closes the topmost visible modal exactly
+like a backdrop tap, and nothing beneath it reacts: no page pops, no tab
+switches, no `exit_back` hook runs.
+
+- `dismissible: false` consumes the back and keeps the modal open, so give the
+  template its own way to close it, after a failure too.
+- Nested modals close one per back, top first. A back during the exit animation
+  is consumed and does nothing.
+- What the user sees on top goes first. A modal in a hidden tab, or under a page
+  or dialog of an outer navigator, takes no back. A page pushed on the modal's
+  own navigator lies beneath the modal, so the modal closes first. An
+  `anchored_overlay` in the modal body closes before the modal, and so does an
+  app's `BackButtonListener` mounted after the modal opened.
+- Under a plain `Navigator` without a `Router` the back also closes the modal,
+  but Flutter tells every `PopScope` of the page beneath about the blocked pop.
+
+While a modal is open on Android the route beneath cannot be popped by a
+predictive back gesture or `Navigator.maybePop`: both close the modal.
+`Navigator.pop` and the `navigate` command are unaffected.
 
 ## Bottom-sheet insets
 

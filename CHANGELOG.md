@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.34.1
+
+- Fix: an Android system back with a `modal` open now closes the topmost visible modal like a backdrop tap (`DISMISSED`, `_dismiss`) and reaches nothing beneath it. Before, the modal stayed while the page popped, the tab switched, an `exit_back` hook ran or the app closed.
+- `dismissible: false` now also holds against a system back: the back is consumed and the modal stays. Such a modal must offer its own way to close.
+- An `anchored_overlay` inside a modal body closes before the modal, and no longer blocks backs meant for the page beneath or for another tab.
+- While a modal is open on Android, Flutter reports to the OS that it handles backs (Android 13+), and a predictive back gesture closes the modal instead of popping the page. `Navigator.maybePop` on that page closes the modal too; `pop` is unchanged. No template or API change.
+
 ## 0.34.0
 
 - Add the `model_2d` widget with `format: sprite` (`model_2d_sprite_v1`, required in `_requires`). It plays an external sprite JSON (version 1) on one timeline: atlas frame switches, layer opacity and visibility, and weighted skeletal deformation of textured meshes. `animation`, `animation_trigger` and `playing` control playback; `on_ready`, `on_error` and `on_end` report loading, failure and the end of a non-looping clip. Schema, limits and a sample: `docs/widgets/custom/model_2d.md`.
